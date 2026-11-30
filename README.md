@@ -17,9 +17,29 @@ Beide: **automatisches Speichern**, Suche, Teilen, Löschen; keine Daten verlass
 
 Adresse: **https://gt4371.github.io/MyNotes/**
 
+**Android:**
 1. Auf dem Handy in **Chrome** öffnen.
 2. Menü **⋮ → „App installieren“** bzw. **„Zum Startbildschirm hinzufügen“**.
 3. Fertig – ab jetzt startet „Berichte“ wie eine App, auch ohne Internet.
+
+**iPhone / iPad:**
+1. Die Adresse in **Safari** öffnen (ab iOS 16.4 geht es auch aus Chrome oder Edge).
+2. Unten auf das **Teilen-Symbol** tippen (Quadrat mit Pfeil nach oben; am iPad oben rechts).
+3. Nach unten scrollen → **„Zum Home-Bildschirm“** → (falls angezeigt „Als Web-App öffnen“ eingeschaltet lassen) → **„Hinzufügen“**.
+4. Ab jetzt die App **immer über das Symbol auf dem Home-Bildschirm** starten.
+
+Hinweise fürs iPhone:
+- Die App auf dem Home-Bildschirm hat **eigene Daten**, getrennt von einem Safari-Tab mit derselben Adresse.
+  Was im Safari-Tab eingetragen wurde, ist in der installierten App nicht zu sehen (und umgekehrt).
+- Kamera und Mikrofon fragt iOS beim ersten Mal nach der Erlaubnis.
+- **Sicherung:** „📤 Teilen“ öffnet das iOS-Teilen-Menü → **„In Dateien sichern“** (iCloud Drive, OneDrive, „Auf meinem iPhone“)
+  oder direkt OneDrive, Mail usw.
+- Sprachnotizen, die auf einem Android-Handy aufgenommen wurden (WebM-Format), spielen ältere iPhones (vor iOS 17.4)
+  eventuell nicht ab; auf dem iPhone aufgenommene Sprachnotizen sind M4A.
+
+**Sprache:** Menü ⋮ → **🌐 Sprache** – Deutsch, Italiano, English, Français. Beim ersten Start wird die Sprache
+des Handys verwendet (sonst Deutsch). Eigene Texte der Berichte werden nicht übersetzt; exportierte Berichte
+erhalten Überschriften und Datumsformat in der gewählten Sprache.
 
 **Aufbau eines Berichts**
 - **Titel**, **Datum** (vorbelegt mit heute), **Ort**, **Teilnehmer** und **Notizen** zum ganzen Bericht;

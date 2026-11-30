@@ -7,7 +7,7 @@
    Die Foto-/Audiodaten selbst liegen getrennt im Store "files" (Schlüssel = Anhang-id).
    ====================================================================== */
 
-const APP_VERSION = '1.16 (22.11.2026)';
+const APP_VERSION = '1.17 (30.11.2026)';
 const DB_NAME = 'notizen';
 let dbPromise = null;
 
@@ -47,7 +47,7 @@ async function dbTx(stores, mode, fn) {
     const req = fn(tx);
     tx.oncomplete = () => resolve(req && 'result' in req ? req.result : undefined);
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Speichern abgebrochen (Speicher voll?)'));
+    tx.onabort = () => reject(tx.error || new Error(t('errStorageAbort')));
   });
 }
 
@@ -159,9 +159,14 @@ function forgetUrl(id) {
 
 const $ = sel => document.querySelector(sel);
 
-const timeFmt = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
-const dateFmt = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const longDateFmt = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+let timeFmt, dateFmt, longDateFmt;
+function setupFormats() {
+  timeFmt = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' });
+  dateFmt = new Intl.DateTimeFormat(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+  longDateFmt = new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+setupFormats();
+const fmtMB = bytes => (bytes / 1048576).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
 
 function formatStamp(ms) {
   const d = new Date(ms);
@@ -169,8 +174,8 @@ function formatStamp(ms) {
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const same = (a, b) => a.toDateString() === b.toDateString();
-  if (same(d, today)) return 'Heute, ' + timeFmt.format(d);
-  if (same(d, yesterday)) return 'Gestern, ' + timeFmt.format(d);
+  if (same(d, today)) return t('today') + ', ' + timeFmt.format(d);
+  if (same(d, yesterday)) return t('yesterday') + ', ' + timeFmt.format(d);
   return dateFmt.format(d) + ', ' + timeFmt.format(d);
 }
 
@@ -189,11 +194,11 @@ function displayTitle(r) {
   const t = r.title.trim();
   if (t) return t;
   const first = r.items.map(i => i.title.trim() || i.text.trim().split('\n')[0].trim()).find(Boolean);
-  return first || 'Bericht ohne Titel';
+  return first || t('untitledReport');
 }
 
 function itemLabel(item, index) {
-  return `${index + 1}. ${item.title.trim() || 'Unterpunkt'}`;
+  return `${index + 1}. ${item.title.trim() || t('subitem')}`;
 }
 
 function escapeHtml(s) {
@@ -208,7 +213,7 @@ function highlight(text, query) {
 }
 
 function safeFileName(name) {
-  return (name.replace(/[\\/:*?"<>|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Bericht');
+  return (name.replace(/[\\/:*?"<>|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || t('fileReport'));
 }
 
 function extFor(type) {
@@ -224,13 +229,13 @@ function extFor(type) {
 }
 
 function attachmentFileName(r, itemIndex, att, attIndex) {
-  const label = att.kind === 'photo' ? 'Foto' : 'Sprachnotiz';
-  const where = itemIndex < 0 ? 'Notizen' : `Punkt ${itemIndex + 1}`;
+  const label = att.kind === 'photo' ? t('photo') : t('voiceNote');
+  const where = itemIndex < 0 ? t('notes') : t('pointN', { n: itemIndex + 1 });
   return `${safeFileName(displayTitle(r))} - ${where} ${label} ${attIndex + 1}.${extFor(att.type)}`;
 }
 
 function reportFileName(r) {
-  return `Bericht ${r.date} ${safeFileName(displayTitle(r))}.html`;
+  return `${t('fileReport')} ${r.date} ${safeFileName(displayTitle(r))}.html`;
 }
 
 function downloadBlob(filename, blob) {
@@ -314,10 +319,10 @@ function renderList() {
     const p = countOf(r, 'photo');
     const a = countOf(r, 'audio');
     const n = r.items.length;
-    const meta = [n === 1 ? '1 Unterpunkt' : `${n} Unterpunkte`, p ? `📷 ${p}` : '', a ? `🎤 ${a}` : ''].filter(Boolean).join(' · ');
+    const meta = [n === 1 ? t('itemsOne') : t('itemsMany', { n }), p ? `📷 ${p}` : '', a ? `🎤 ${a}` : ''].filter(Boolean).join(' · ');
     const preview = (r.notes.trim() || r.items.map(i => i.text.trim()).find(Boolean) || '').replace(/\s+/g, ' ');
     return `<li class="note-wrap" data-id="${escapeHtml(r.id)}">
-     <div class="swipe-bg" aria-hidden="true"><span>🗑 Löschen</span><span>Löschen 🗑</span></div>
+     <div class="swipe-bg" aria-hidden="true"><span>🗑 ${t('swipeDelete')}</span><span>${t('swipeDelete')} 🗑</span></div>
      <div class="note" data-id="${escapeHtml(r.id)}" tabindex="0">
       <div class="note-row">
         <div>
@@ -340,14 +345,14 @@ function renderList() {
   const hint = $('#list-hint');
   hint.hidden = list.length === 0;
   hint.textContent = query
-    ? 'Zum Löschen zur Seite wischen.'
-    : 'Gedrückt halten und ziehen = verschieben · zur Seite wischen = löschen';
+    ? t('hintSearch')
+    : t('hintList');
 
   const empty = $('#empty');
   empty.hidden = list.length > 0;
   empty.textContent = query
-    ? 'Keine Treffer.'
-    : 'Noch keine Berichte.\nTippe auf „+“, um einen anzulegen.';
+    ? t('noHits')
+    : t('emptyList');
 }
 
 $('#reports').addEventListener('click', e => {
@@ -377,7 +382,7 @@ $('#reports').addEventListener('pointerdown', e => {
 function startDrag(y) {
   if (!gesture || gesture.mode !== 'pending') return;
   if ($('#search').value.trim()) {
-    toast('Verschieben geht nur ohne Suchbegriff.');
+    toast(t('moveNoSearch'));
     gesture.mode = 'scroll';
     suppressClick = true; // Loslassen soll den Bericht nicht öffnen
     return;
@@ -491,7 +496,7 @@ async function saveListOrder() {
     if (r && r.order !== i) { r.order = i; changed.push(r); }
   });
   if (changed.length) {
-    try { await dbPutReports(changed); } catch (err) { toast('Reihenfolge nicht gespeichert: ' + err.message); }
+    try { await dbPutReports(changed); } catch (err) { toast(t('orderNotSaved', { e: err.message })); }
   }
 }
 
@@ -507,7 +512,7 @@ async function removeReport(id) {
   await dbDeleteReport(removed.id, allAttachments(removed).map(a => a.id));
   reports.delete(removed.id);
   allAttachments(removed).forEach(a => forgetUrl(a.id));
-  toast('Bericht gelöscht', 'Rückgängig', async () => {
+  toast(t('reportDeleted'), t('undo'), async () => {
     await dbPutFiles(removedFiles);
     await dbPutReports([removed]);
     reports.set(removed.id, removed);
@@ -544,7 +549,7 @@ function showEditor(id) {
   $('#r-place').value = current.place;
   $('#r-people').value = current.people;
   $('#r-notes').value = current.notes;
-  $('#edit-heading').textContent = existing ? 'Bericht' : 'Neuer Bericht';
+  $('#edit-heading').textContent = existing ? t('report') : t('newReport');
   updateStamp();
   renderItems();
   renderAttachments(REPORT);
@@ -559,7 +564,7 @@ function showEditor(id) {
 }
 
 function updateStamp() {
-  $('#r-updated').textContent = reports.has(current.id) ? 'Zuletzt geändert: ' + formatStamp(current.updated) : '';
+  $('#r-updated').textContent = reports.has(current.id) ? t('lastChanged', { d: formatStamp(current.updated) }) : '';
 }
 
 /** Besitzer von Anhängen: ein Unterpunkt (id) oder die Notizen des Berichts (REPORT) */
@@ -571,20 +576,20 @@ function renderItems() {
   $('#items').innerHTML = current.items.map((item, idx) => `
     <section class="item" data-id="${escapeHtml(item.id)}">
       <div class="item-head">
-        <button type="button" class="fold-btn" aria-label="Unterpunkt ${idx + 1} ein-/ausklappen">▾</button>
+        <button type="button" class="fold-btn" aria-label="${escapeHtml(t('foldItem', { n: idx + 1 }))}">▾</button>
         <span class="num">${idx + 1}</span>
-        <input class="item-title" placeholder="Unterpunkt ${idx + 1}" autocomplete="off" enterkeyhint="next">
-        <button type="button" class="item-menu-btn" aria-label="Aktionen für Unterpunkt ${idx + 1}">⋮</button>
+        <input class="item-title" placeholder="${escapeHtml(t('subitemN', { n: idx + 1 }))}" autocomplete="off" enterkeyhint="next">
+        <button type="button" class="item-menu-btn" aria-label="${escapeHtml(t('itemActions', { n: idx + 1 }))}">⋮</button>
       </div>
       <div class="item-summary"></div>
       <div class="item-body">
-        <textarea class="item-text autogrow" rows="2" placeholder="Text …"></textarea>
+        <textarea class="item-text autogrow" rows="2" placeholder="${escapeHtml(t('textPh'))}"></textarea>
         <div class="photos" hidden></div>
         <div class="audios" hidden></div>
         <div class="item-tools">
-          <button type="button" class="tool-btn" data-act="camera"><span aria-hidden="true">📷</span> Foto</button>
-          <button type="button" class="tool-btn" data-act="gallery"><span aria-hidden="true">🖼</span> Galerie</button>
-          <button type="button" class="tool-btn" data-act="record"><span aria-hidden="true">🎤</span> Sprache</button>
+          <button type="button" class="tool-btn" data-act="camera"><span aria-hidden="true">📷</span> ${t('btnPhoto')}</button>
+          <button type="button" class="tool-btn" data-act="gallery"><span aria-hidden="true">🖼</span> ${t('btnGallery')}</button>
+          <button type="button" class="tool-btn" data-act="record"><span aria-hidden="true">🎤</span> ${t('btnVoice')}</button>
         </div>
       </div>
     </section>`).join('');
@@ -615,7 +620,7 @@ function renderAttachments(itemId) {
   const photoBox = el.querySelector('.photos');
   photoBox.hidden = photos.length === 0;
   photoBox.innerHTML = photos.map(a => `<div class="photo">
-      <button type="button" data-file="${escapeHtml(a.id)}" aria-label="Foto öffnen"><img alt=""></button>
+      <button type="button" data-file="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('openPhoto'))}"><img alt=""></button>
       ${(a.comment || '').trim() ? `<span class="cap" data-file="${escapeHtml(a.id)}">💬 ${escapeHtml(a.comment.trim())}</span>` : ''}
     </div>`).join('');
   photoBox.querySelectorAll('button').forEach(async btn => {
@@ -629,7 +634,7 @@ function renderAttachments(itemId) {
     `<div class="audio" data-file="${escapeHtml(a.id)}">
       <audio controls preload="metadata"></audio>
       ${a.duration ? `<span class="len">${formatDuration(a.duration)}</span>` : ''}
-      <button type="button" class="del" aria-label="Sprachnotiz löschen" title="Löschen">🗑</button>
+      <button type="button" class="del" aria-label="${escapeHtml(t('deleteVoice'))}" title="${escapeHtml(t('delete'))}">🗑</button>
     </div>`).join('');
   audioBox.querySelectorAll('.audio').forEach(async row => {
     const url = await fileUrl(row.dataset.file).catch(() => null);
@@ -655,7 +660,7 @@ function updateSummary(itemId) {
   const a = item.attachments.filter(a => a.kind === 'audio').length;
   const text = item.text.trim().replace(/\s+/g, ' ');
   const parts = [p ? `📷 ${p}` : '', a ? `🎤 ${a}` : '', text].filter(Boolean);
-  el.querySelector('.item-summary').textContent = parts.join(' · ') || 'leer – antippen zum Öffnen';
+  el.querySelector('.item-summary').textContent = parts.join(' · ') || t('emptyTapToOpen');
 }
 
 function applyFold(itemId) {
@@ -715,7 +720,7 @@ function updateFoldAll() {
   const allCollapsed = n > 0 && current.items.every(i => collapsed.has(i.id));
   const btn = $('#fold-all');
   btn.setAttribute('aria-expanded', String(!allCollapsed));
-  btn.title = allCollapsed ? 'Alle Unterpunkte ausklappen' : 'Alle Unterpunkte einklappen';
+  btn.title = allCollapsed ? t('expandAll') : t('collapseAll');
   $('#item-count').textContent = n ? `(${n})` : '';
 }
 
@@ -754,7 +759,7 @@ function isEmptyReport(r) {
 function flushSave(force = false) {
   clearTimeout(saveTimer);
   saveTimer = null;
-  saving = saving.then(() => doSave(force)).catch(err => toast('Speichern fehlgeschlagen: ' + err.message));
+  saving = saving.then(() => doSave(force)).catch(err => toast(t('saveFailed', { e: err.message })));
   return saving;
 }
 
@@ -769,7 +774,7 @@ async function doSave(force) {
   if (!stored && !Number.isFinite(current.order)) current.order = topOrder(); // neuer Bericht oben
   await saveReport(current);
   current.updated = reports.get(current.id).updated;
-  $('#edit-heading').textContent = 'Bericht';
+  $('#edit-heading').textContent = t('report');
   updateStamp();
   // Neuer Bericht hat jetzt eine feste Adresse (ohne zusätzlichen Verlaufseintrag)
   if (location.hash === '#/neu') history.replaceState(history.state, '', '#/b/' + encodeURIComponent(current.id));
@@ -880,9 +885,9 @@ $('#edit-view .editor').addEventListener('click', async e => {
 
   const del = e.target.closest('.audio .del');
   if (del) {
-    if (!confirm('Diese Sprachnotiz löschen?')) return;
+    if (!confirm(t('deleteVoiceQ'))) return;
     await removeAttachment(id, del.closest('.audio').dataset.file);
-    toast('Sprachnotiz gelöscht');
+    toast(t('voiceDeleted'));
   }
 });
 
@@ -902,7 +907,7 @@ async function deleteItem(id) {
   const item = current.items[idx];
   if (!item) return;
   const hasContent = item.title.trim() || item.text.trim() || item.attachments.length;
-  if (hasContent && !confirm(`Unterpunkt ${idx + 1} mit allen Fotos und Sprachnotizen löschen?`)) return;
+  if (hasContent && !confirm(t('deleteItemQ', { n: idx + 1 }))) return;
   if (recorder && recTarget === id) await stopRecording(false);
   current.items.splice(idx, 1);
   renderItems();
@@ -910,7 +915,7 @@ async function deleteItem(id) {
   const ids = item.attachments.map(a => a.id);
   if (ids.length) await dbDeleteFiles(ids);
   ids.forEach(forgetUrl);
-  toast('Unterpunkt gelöscht');
+  toast(t('itemDeleted'));
 }
 
 /* ---------- Anhänge ---------- */
@@ -929,7 +934,7 @@ async function addAttachments(itemId, list) {
   try {
     await dbPutFiles(metas.map((m, i) => ({ id: m.id, blob: list[i].blob })));
   } catch (err) {
-    toast('Anhang konnte nicht gespeichert werden: ' + err.message);
+    toast(t('attachFailed', { e: err.message }));
     return false;
   }
   item.attachments.push(...metas);
@@ -976,11 +981,11 @@ async function onPhotosChosen(e) {
   const files = [...e.target.files].filter(f => f.type.startsWith('image/') || !f.type);
   const target = photoTarget;
   if (!files.length || !current || !target) return;
-  toast(files.length === 1 ? 'Foto wird gespeichert …' : `${files.length} Fotos werden gespeichert …`);
+  toast(files.length === 1 ? t('photoSaving') : t('photosSaving', { n: files.length }));
   const list = [];
   for (const f of files) list.push({ kind: 'photo', blob: await shrinkPhoto(f) });
   if (await addAttachments(target, list)) {
-    toast(files.length === 1 ? 'Foto hinzugefügt' : `${files.length} Fotos hinzugefügt`);
+    toast(files.length === 1 ? t('photoAdded') : t('photosAdded', { n: files.length }));
   }
 }
 $('#photo-file').addEventListener('change', onPhotosChosen);
@@ -1056,15 +1061,15 @@ $('#viewer-save').addEventListener('click', async () => {
   const file = await viewerFile();
   if (!file) return;
   downloadBlob(file.name, file);
-  toast('Foto gespeichert (Ordner „Downloads“)');
+  toast(t('photoSavedDl'));
 });
 
 $('#viewer-delete').addEventListener('click', async () => {
-  if (!viewer || !confirm('Dieses Foto löschen?')) return;
+  if (!viewer || !confirm(t('deletePhotoQ'))) return;
   const { itemId, fileId } = viewer;
   closeViewer();
   await removeAttachment(itemId, fileId);
-  toast('Foto gelöscht');
+  toast(t('photoDeleted'));
 });
 
 /* ---------- Sprachnotizen ---------- */
@@ -1085,17 +1090,17 @@ function pickAudioType() {
 }
 
 async function startRecording(itemId) {
-  if (recorder) return toast('Es läuft schon eine Aufnahme.');
+  if (recorder) return toast(t('recRunning'));
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    return toast('Aufnehmen wird von diesem Browser nicht unterstützt.');
+    return toast(t('recUnsupported'));
   }
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
     return toast(err.name === 'NotAllowedError'
-      ? 'Kein Zugriff aufs Mikrofon – bitte in den Browser-Einstellungen erlauben.'
-      : 'Mikrofon nicht verfügbar: ' + err.message);
+      ? t('micDenied')
+      : t('micUnavailable', { e: err.message }));
   }
   const type = pickAudioType();
   recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -1115,7 +1120,7 @@ async function startRecording(itemId) {
     document.querySelectorAll('.recording-target').forEach(el => el.classList.remove('recording-target'));
     if (!recDiscard && blob.size > 0 && current && findItem(target)) {
       if (await addAttachments(target, [{ kind: 'audio', blob, duration }])) {
-        toast('Sprachnotiz gespeichert (' + formatDuration(duration) + ')');
+        toast(t('voiceSaved', { d: formatDuration(duration) }));
       }
     }
     const done = recDone;
@@ -1125,7 +1130,7 @@ async function startRecording(itemId) {
   recorder.start(1000);
   recStart = Date.now();
   const idx = current.items.findIndex(i => i.id === itemId);
-  $('#rec-label').textContent = 'Aufnahme für ' + (itemId === REPORT ? 'Notizen' : itemLabel(current.items[idx], idx));
+  $('#rec-label').textContent = t('recFor', { x: itemId === REPORT ? t('notes') : itemLabel(current.items[idx], idx) });
   $('#rec-time').textContent = '0:00';
   $('#recording').hidden = false;
   if (itemId !== REPORT) setFold(itemId, false);
@@ -1184,12 +1189,12 @@ async function mediaHtml(attachments, forPrint) {
     const data = await blobToDataUrl(rec.blob);
     if (a.kind === 'photo') {
       const cap = (a.comment || '').trim();
-      photos.push(`<figure><img src="${data}" alt="${cap ? escapeHtml(cap) : 'Foto'}">` +
+      photos.push(`<figure><img src="${data}" alt="${cap ? escapeHtml(cap) : t('photo')}">` +
         (cap ? `<figcaption>${escapeHtml(cap)}</figcaption>` : '') + '</figure>');
     }
     else {
       const len = a.duration ? ` (${formatDuration(a.duration)})` : '';
-      audios.push(`<div class="audio"><span>🎤 Sprachnotiz ${audios.length + 1}${len}</span>` +
+      audios.push(`<div class="audio"><span>🎤 ${t('voiceNoteN', { n: audios.length + 1 })}${len}</span>` +
         (forPrint ? '' : `<audio controls src="${data}"></audio>`) + '</div>');
     }
   }
@@ -1200,7 +1205,7 @@ async function buildReportHtml(r, { forPrint = false } = {}) {
   const parts = [];
   const headMedia = await mediaHtml(r.attachments, forPrint);
   for (const [idx, item] of r.items.entries()) {
-    const title = item.title.trim() || `Unterpunkt ${idx + 1}`;
+    const title = item.title.trim() || t('subitemN', { n: idx + 1 });
     parts.push(`<section class="item">
       <h2><span class="num">${idx + 1}</span> ${escapeHtml(title)}</h2>
       ${item.text.trim() ? `<div class="text">${escapeHtml(item.text.trim())}</div>` : ''}
@@ -1210,7 +1215,7 @@ async function buildReportHtml(r, { forPrint = false } = {}) {
 
   const title = displayTitle(r);
   return `<!doctype html>
-<html lang="de">
+<html lang="${LANG}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1249,11 +1254,11 @@ async function buildReportHtml(r, { forPrint = false } = {}) {
     <h1>${escapeHtml(title)}</h1>
     <div class="date">${formatLongDay(r.date)}${r.place.trim() ? ` · 📍 ${escapeHtml(r.place.trim())}` : ''}</div>
   </header>
-  ${r.people.trim() ? `<div class="people"><strong>Teilnehmer:</strong> ${escapeHtml(r.people.trim().replace(/\s*\n+\s*/g, ', '))}</div>` : ''}
+  ${r.people.trim() ? `<div class="people"><strong>${t('exportPeople')}</strong> ${escapeHtml(r.people.trim().replace(/\s*\n+\s*/g, ', '))}</div>` : ''}
   ${r.notes.trim() ? `<div class="notes">${escapeHtml(r.notes.trim())}</div>` : ''}
   ${headMedia ? `<div class="head-media">${headMedia}</div>` : ''}
   ${parts.join('\n')}
-  <footer>Erstellt am ${dateFmt.format(new Date())}, ${timeFmt.format(new Date())} · ${r.items.length} Unterpunkt${r.items.length === 1 ? '' : 'e'}</footer>
+  <footer>${t('exportCreated', { d: dateFmt.format(new Date()) + ', ' + timeFmt.format(new Date()) })} · ${r.items.length === 1 ? t('itemsOne') : t('itemsMany', { n: r.items.length })}</footer>
 </main>
 ${forPrint ? '<script>window.addEventListener("load", () => setTimeout(() => window.print(), 300));<\/script>' : ''}
 </body>
@@ -1272,23 +1277,23 @@ async function shareFiles(files, title, text) {
   } else if (files.length) {
     // Teilen von Dateien geht hier nicht → Datei speichern
     files.forEach(f => downloadBlob(f.name, f));
-    toast('Teilen nicht möglich – Datei wurde gespeichert (Ordner „Downloads“)');
+    toast(t('shareFallback'));
     return;
   }
-  if (!navigator.share) return toast('Teilen wird von diesem Browser nicht unterstützt.');
+  if (!navigator.share) return toast(t('shareUnsupported'));
   try {
     await navigator.share(data);
   } catch (err) {
-    if (err.name !== 'AbortError') toast('Teilen nicht möglich: ' + err.message);
+    if (err.name !== 'AbortError') toast(t('shareFailed', { e: err.message }));
   }
 }
 
 async function shareReport() {
   await flushSave();
-  if (isEmptyReport(current)) return toast('Der Bericht ist leer.');
-  toast('Bericht wird erstellt …');
+  if (isEmptyReport(current)) return toast(t('reportEmpty'));
+  toast(t('reportBuilding'));
   const file = await reportFile(current);
-  await shareFiles([file], displayTitle(current), `Bericht: ${displayTitle(current)} (${formatDay(current.date)})`);
+  await shareFiles([file], displayTitle(current), t('shareText', { t: displayTitle(current), d: formatDay(current.date) }));
 }
 
 $('#share-btn').addEventListener('click', shareReport);
@@ -1306,14 +1311,14 @@ function toggleMenu(menu, show) {
 $('#menu-btn').addEventListener('click', async e => {
   e.stopPropagation();
   const last = localStorage.getItem('lastBackup');
-  const info = 'Letzte Sicherung: ' + (last ? formatStamp(Number(last)) : 'noch nie') + '\nBerichte: ' + reports.size +
-    '\nApp-Version ' + APP_VERSION;
+  const info = t('lastBackup', { d: last ? formatStamp(Number(last)) : t('never') }) + '\n' +
+    t('reportsCount', { n: reports.size }) + '\n' + t('appVersion', { v: APP_VERSION });
   toggleMenu($('#main-menu'));
   $('#backup-info').textContent = info;
   if (navigator.storage && navigator.storage.estimate) {
     try {
       const { usage } = await navigator.storage.estimate();
-      if (usage) $('#backup-info').textContent = info + '\nBelegt: ' + (usage / 1048576).toFixed(1).replace('.', ',') + ' MB';
+      if (usage) $('#backup-info').textContent = info + '\n' + t('storageUsed', { s: fmtMB(usage) });
     } catch { /* egal */ }
   }
 });
@@ -1335,7 +1340,7 @@ document.querySelectorAll('.menu').forEach(menu => menu.addEventListener('click'
 
 const actions = {
   async 'export-all'() {
-    toast('Sicherung wird erstellt …');
+    toast(t('backupBuilding'));
     const { json, base, count, missing } = await buildBackup();
     const where = await saveWithChoice(json, base, count, missing);
     if (!where) return;
@@ -1344,6 +1349,12 @@ const actions = {
 
   'onedrive-setup'() { openOneDriveSetup(); },
 
+  language() {
+    const dlg = $('#lang-dialog');
+    dlg.querySelectorAll('button[data-lang]').forEach(b => b.setAttribute('aria-current', String(b.dataset.lang === LANG)));
+    dlg.showModal();
+  },
+
   import() {
     $('#import-file').value = '';
     $('#import-file').click();
@@ -1351,22 +1362,22 @@ const actions = {
 
   async 'export-html'() {
     await flushSave();
-    if (isEmptyReport(current)) return toast('Der Bericht ist leer.');
-    toast('Bericht wird erstellt …');
+    if (isEmptyReport(current)) return toast(t('reportEmpty'));
+    toast(t('reportBuilding'));
     const file = await reportFile(current);
     downloadBlob(file.name, file);
-    toast('Bericht gespeichert (Ordner „Downloads“)');
+    toast(t('reportSavedDl'));
   },
 
   'share-report': shareReport,
 
   async print() {
     await flushSave();
-    if (isEmptyReport(current)) return toast('Der Bericht ist leer.');
+    if (isEmptyReport(current)) return toast(t('reportEmpty'));
     const win = window.open('', '_blank'); // sofort öffnen, sonst blockiert der Browser das Fenster
     const html = await buildReportHtml(current, { forPrint: true });
     if (!win) {
-      toast('Druckansicht wurde blockiert – bitte Pop-ups erlauben.');
+      toast(t('printBlocked'));
       return;
     }
     win.document.open();
@@ -1375,7 +1386,7 @@ const actions = {
   },
 
   async 'delete-report'() {
-    if (!confirm('Diesen Bericht mit allen Unterpunkten, Fotos und Sprachnotizen löschen?')) return;
+    if (!confirm(t('deleteReportQ'))) return;
     if (recorder) await stopRecording(false);
     clearTimeout(saveTimer);
     await saving;
@@ -1415,12 +1426,12 @@ async function buildBackup() {
   const data = { app: 'berichte', version: 3, exported: new Date().toISOString(), reports: out };
   const now = new Date();
   const stamp = `${isoDate(now)}_${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
-  return { json: JSON.stringify(data), base: `berichte-sicherung-${stamp}`, count: list.length, missing };
+  return { json: JSON.stringify(data), base: `${t('fileBackup')}-${stamp}`, count: list.length, missing };
 }
 
 function backupDone(count, missing, where) {
   localStorage.setItem('lastBackup', String(Date.now()));
-  toast(`${count} ${count === 1 ? 'Bericht' : 'Berichte'} gesichert (${where})` + (missing ? ` – ${missing} Anhänge fehlten` : ''));
+  toast((count === 1 ? t('backupDoneOne', { w: where }) : t('backupDoneMany', { n: count, w: where })) + (missing ? t('missingAtts', { n: missing }) : ''));
 }
 
 /* ---------- Sicherung: fragen, wo sie gespeichert werden soll ---------- */
@@ -1439,8 +1450,8 @@ async function saveWithChoice(json, base, count, missing) {
 
   const dlg = $('#save-dialog');
   const bytes = jsonFile.size;
-  const size = bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
-  $('#save-info').textContent = `${count} Bericht${count === 1 ? '' : 'e'}, ${size} – wohin soll die Sicherung?`;
+  const size = bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : fmtMB(bytes);
+  $('#save-info').textContent = count === 1 ? t('sizeQuestionOne', { s: size }) : t('sizeQuestionMany', { n: count, s: size });
   dlg.querySelector('[data-save="picker"]').hidden = !canPick;
   dlg.querySelector('[data-save="share"]').hidden = !canShare;
 
@@ -1472,25 +1483,25 @@ async function saveWithChoice(json, base, count, missing) {
       }
       if (choice === 'download') {
         downloadBlob(jsonFile.name, jsonFile);
-        return 'Ordner „Downloads“';
+        return t('downloadsFolder');
       }
       if (choice === 'picker') {
         const handle = await window.showSaveFilePicker({
           suggestedName: jsonFile.name,
-          types: [{ description: 'Berichte-Sicherung', accept: { 'application/json': ['.json'] } }],
+          types: [{ description: t('backupKind'), accept: { 'application/json': ['.json'] } }],
         });
         const w = await handle.createWritable();
         await w.write(jsonFile);
         await w.close();
-        return '„' + handle.name + '“';
+        return handle.name;
       }
       if (choice === 'share') {
-        await navigator.share({ files: [txtFile], title: 'Berichte-Sicherung' });
-        return 'geteilt als „' + txtFile.name + '“';
+        await navigator.share({ files: [txtFile], title: t('backupKind') });
+        return t('sharedAs', { f: txtFile.name });
       }
     } catch (err) {
       if (err && err.name === 'AbortError') continue; // Auswahl abgebrochen → nochmal fragen
-      toast('Speichern nicht möglich: ' + (err && err.message ? err.message : err));
+      toast(t('saveImpossible', { e: err && err.message ? err.message : err }));
     }
   }
 }
@@ -1555,7 +1566,7 @@ async function odTokenRequest(body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description ? data.error_description.split('\r\n')[0] : 'Anmeldung fehlgeschlagen (' + res.status + ')');
+    throw new Error(data.error_description ? data.error_description.split('\r\n')[0] : t('odLoginFailed', { s: res.status }));
   }
   odSaveTokens(data);
   return data.access_token;
@@ -1584,12 +1595,12 @@ async function odHandleRedirect() {
   history.replaceState(history.state, '', odRedirect() + location.hash); // Code aus der Adresse entfernen
   if (q.has('error')) {
     localStorage.removeItem('odPending');
-    toast('OneDrive-Anmeldung abgebrochen: ' + (q.get('error_description') || q.get('error')).split('\n')[0]);
+    toast(t('odAborted', { e: (q.get('error_description') || q.get('error')).split('\n')[0] }));
     return true;
   }
   if (!saved || saved.state !== q.get('state')) {
     localStorage.removeItem('odPending');
-    toast('OneDrive-Anmeldung ungültig – bitte nochmal versuchen.');
+    toast(t('odInvalid'));
     return true;
   }
   try {
@@ -1603,12 +1614,12 @@ async function odHandleRedirect() {
   const pending = Number(localStorage.getItem('odPending') || 0);
   localStorage.removeItem('odPending');
   if (pending && Date.now() - pending < 30 * 60000) {
-    toast('Angemeldet – Sicherung wird nach OneDrive hochgeladen …');
+    toast(t('odSignedInUploading'));
     const { json, base, count, missing } = await buildBackup();
     const res = await oneDriveBackup(new File([json], base + '.json', { type: 'application/json' }));
     if (res && res !== 'redirect' && res !== 'setup') backupDone(count, missing, res);
   } else {
-    toast('Bei OneDrive angemeldet');
+    toast(t('odSignedIn'));
   }
   return true;
 }
@@ -1616,17 +1627,17 @@ async function odHandleRedirect() {
 /** Lädt die Datei in den OneDrive-Ordner. Rückgabe: Beschreibung, 'redirect' (Anmeldung läuft) oder 'setup'. */
 async function oneDriveBackup(file) {
   if (!odCfg().clientId) {
-    openOneDriveSetup('Bitte zuerst die Anwendungs-ID eintragen.');
+    openOneDriveSetup(t('odEnterId'));
     return 'setup';
   }
-  if (!navigator.onLine) throw new Error('Keine Internetverbindung');
+  if (!navigator.onLine) throw new Error(t('noInternet'));
   const token = await odAccessToken();
   if (!token) {
-    toast('Weiterleitung zur Microsoft-Anmeldung …');
+    toast(t('odRedirecting'));
     await odLogin();
     return 'redirect';
   }
-  toast('Sicherung wird nach OneDrive hochgeladen …');
+  toast(t('odUploading'));
   const path = `${odFolder()}/${file.name}`.split('/').map(encodeURIComponent).join('/');
   const sess = await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/${path}:/createUploadSession`, {
     method: 'POST',
@@ -1640,7 +1651,7 @@ async function oneDriveBackup(file) {
   }
   const sessData = await sess.json().catch(() => ({}));
   if (!sess.ok || !sessData.uploadUrl) {
-    throw new Error((sessData.error && sessData.error.message) || 'OneDrive antwortet mit Fehler ' + sess.status);
+    throw new Error((sessData.error && sessData.error.message) || t('odError', { s: sess.status }));
   }
   const CHUNK = 320 * 1024 * 12; // ~3,75 MB, Vielfaches von 320 KiB (Vorgabe von OneDrive)
   let item = null;
@@ -1651,7 +1662,7 @@ async function oneDriveBackup(file) {
       headers: { 'Content-Range': `bytes ${start}-${end - 1}/${file.size}` },
       body: file.slice(start, end),
     });
-    if (!res.ok) throw new Error('Hochladen fehlgeschlagen (' + res.status + ')');
+    if (!res.ok) throw new Error(t('uploadFailed', { s: res.status }));
     if (res.status === 200 || res.status === 201) item = await res.json().catch(() => null);
   }
   const name = (item && item.name) || file.name;
@@ -1666,8 +1677,8 @@ function openOneDriveSetup(hint) {
   $('#od-folder').value = cfg.folder || '';
   const signedIn = !!odTokens();
   $('#od-status').textContent = (hint ? hint + ' ' : '') +
-    (cfg.clientId ? (signedIn ? 'Status: angemeldet.' : 'Status: eingerichtet, noch nicht angemeldet.') : 'Status: nicht eingerichtet.') +
-    ' Umleitungs-URI für die Registrierung: ' + odRedirect();
+    (cfg.clientId ? (signedIn ? t('odStatusSignedIn') : t('odStatusSetup')) : t('odStatusNone')) +
+    ' ' + t('odRedirectUri', { u: odRedirect() });
   dlg.querySelector('[data-od="logout"]').hidden = !signedIn;
   dlg.showModal();
 }
@@ -1679,7 +1690,7 @@ $('#od-dialog').addEventListener('click', e => {
   if (b.dataset.od === 'save') {
     const clientId = $('#od-client').value.trim();
     if (clientId && !/^[0-9a-f-]{36}$/i.test(clientId)) {
-      $('#od-status').textContent = 'Die Anwendungs-ID hat das Format 1a2b3c4d-1234-… (36 Zeichen).';
+      $('#od-status').textContent = t('odIdFormat');
       return;
     }
     const old = odCfg();
@@ -1687,15 +1698,45 @@ $('#od-dialog').addEventListener('click', e => {
     localStorage.setItem('odConfig', JSON.stringify(cfg));
     if (old.clientId !== cfg.clientId || (old.tenant || 'common') !== cfg.tenant) localStorage.removeItem('odTokens');
     dlg.close();
-    toast(clientId ? 'OneDrive eingerichtet' : 'OneDrive-Einstellungen gelöscht');
+    toast(clientId ? t('odSaved') : t('odCleared'));
   } else if (b.dataset.od === 'logout') {
     localStorage.removeItem('odTokens');
     dlg.close();
-    toast('Von OneDrive abgemeldet');
+    toast(t('odLoggedOut'));
   } else {
     dlg.close();
   }
 });
+
+/* ---------- Sprache wechseln ---------- */
+
+$('#lang-dialog').addEventListener('click', e => {
+  const b = e.target.closest('button[data-lang]');
+  if (!b) return;
+  $('#lang-dialog').close();
+  if (b.dataset.lang && b.dataset.lang !== LANG) setLanguage(b.dataset.lang);
+});
+
+function setLanguage(code) {
+  LANG = code;
+  try { localStorage.setItem('lang', code); } catch { /* egal */ }
+  setupFormats();
+  applyLanguage();
+}
+
+/** Alle sichtbaren Texte in der aktuellen Sprache neu setzen. */
+function applyLanguage() {
+  applyStaticTexts();
+  if (current) {
+    $('#edit-heading').textContent = reports.has(current.id) ? t('report') : t('newReport');
+    updateStamp();
+    renderItems();
+    renderAttachments(REPORT);
+    applyHeadFold();
+  } else {
+    renderList();
+  }
+}
 
 /* ---------- Import ---------- */
 
@@ -1744,12 +1785,12 @@ $('#import-file').addEventListener('change', async e => {
       } catch { /* doch keine Sicherung */ }
     }
     if (/\.json$/i.test(file.name) && !Array.isArray(list)) {
-      toast(`„${file.name}“ ist keine gültige Sicherung.`);
+      toast(t('invalidBackup', { f: file.name }));
       return;
     }
 
     if (Array.isArray(list)) {
-      if (list.length) toast('Sicherung wird importiert …');
+      if (list.length) toast(t('importing'));
       for (const raw of list) {
         if (!raw || typeof raw !== 'object') { skipped++; continue; }
         const existing = raw.id && reports.get(String(raw.id));
@@ -1760,7 +1801,7 @@ $('#import-file').addEventListener('change', async e => {
           if (fileRecs.length) await dbPutFiles(fileRecs);
           await dbPutReports([r]);
         } catch (err) {
-          toast('Import abgebrochen: ' + err.message);
+          toast(t('importAborted', { e: err.message }));
           renderList();
           return;
         }
@@ -1793,10 +1834,10 @@ $('#import-file').addEventListener('change', async e => {
   await ensureOrder();
   renderList();
   const parts = [];
-  if (added) parts.push(`${added} neu`);
-  if (updated) parts.push(`${updated} aktualisiert`);
-  if (skipped) parts.push(`${skipped} übersprungen (schon vorhanden)`);
-  toast('Import: ' + (parts.join(', ') || 'nichts gefunden'));
+  if (added) parts.push(t('importNew', { n: added }));
+  if (updated) parts.push(t('importUpdated', { n: updated }));
+  if (skipped) parts.push(t('importSkipped', { n: skipped }));
+  toast(t('importResult', { r: parts.join(', ') || t('importNothing') }));
 });
 
 /* ======================================================================
@@ -1835,12 +1876,14 @@ window.addEventListener('hashchange', e => {
    Start
    ====================================================================== */
 
+applyStaticTexts();
+
 (async function init() {
   try {
     for (const r of await dbAllReports()) reports.set(r.id, normalize(r));
     await ensureOrder();
   } catch (err) {
-    toast('Speicher nicht verfügbar: ' + err.message);
+    toast(t('storageUnavailable', { e: err.message }));
   }
   await route();
   odHandleRedirect().catch(err => toast('OneDrive: ' + err.message));

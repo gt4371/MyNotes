@@ -1,10 +1,11 @@
 // Offline-Unterstützung: App-Dateien werden zwischengespeichert.
 // Bei Änderungen an den Dateien VERSION erhöhen, damit alle Geräte die neue Fassung laden.
-const VERSION = 'berichte-v16';
+const VERSION = 'berichte-v17';
 const FILES = [
   './',
   'index.html',
   'style.css',
+  'i18n.js',
   'app.js',
   'manifest.webmanifest',
   'icons/icon.svg',

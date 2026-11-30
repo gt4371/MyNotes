@@ -359,3 +359,6 @@ mark { background: rgba(255, 179, 0, .4); color: inherit; border-radius: 2px; }
 .note-wrap.dragging { z-index: 5; }
 .note-wrap.dragging .note { box-shadow: 0 10px 28px rgba(0, 0, 0, .28); transform: scale(1.02); transition: transform .12s; }
 .list-hint { text-align: center; color: var(--muted); font-size: 12px; margin: -100px 16px 110px; }
+
+/* Sprachauswahl */
+#lang-dialog button[aria-current="true"] { border-color: var(--primary); font-weight: 600; }
