@@ -112,7 +112,7 @@
   <div id="main-menu" class="menu" hidden role="menu">
     <button data-action="export-all" role="menuitem" data-i18n="mExportAll">Sicherung exportieren (alle Berichte)</button>
     <button data-action="import" role="menuitem" data-i18n="mImport">Sicherung importieren</button>
-    <button data-action="onedrive-setup" role="menuitem" data-i18n="mOneDrive">OneDrive einrichten …</button>
+    <button data-action="backup-settings" role="menuitem" data-i18n="mBackup">💾 Sicherungsordner &amp; automatische Sicherung …</button>
     <button data-action="categories" role="menuitem" data-i18n="mCategories">🏷 Kategorien der Notizen …</button>
     <button data-action="language" role="menuitem" data-i18n="mLanguage">🌐 Sprache: Deutsch</button>
     <p id="backup-info" class="menu-info"></p>
@@ -136,38 +136,26 @@
   <dialog id="save-dialog" class="save-dialog">
     <h3 data-i18n="sdTitle">Sicherung speichern</h3>
     <p id="save-info" class="save-info"></p>
-    <button type="button" data-save="onedrive" data-i18n="sdOneDrive">☁️ In OneDrive sichern</button>
+    <button type="button" data-save="folder">📁</button>
     <button type="button" data-save="picker" data-i18n="sdPicker">📁 Speicherort wählen …</button>
     <button type="button" data-save="share" data-i18n="sdShare">📤 Teilen (Drive, Mail, Dateien …)</button>
     <button type="button" data-save="download" data-i18n="sdDownload">⤓ In „Downloads“ speichern</button>
     <button type="button" data-save="cancel" class="cancel" data-i18n="cancel">Abbrechen</button>
   </dialog>
 
-  <!-- OneDrive einrichten -->
-  <dialog id="od-dialog" class="save-dialog od-dialog">
-    <h3 data-i18n="odTitle">OneDrive einrichten</h3>
-    <p class="save-info" data-i18n="odIntro">Für die direkte Sicherung braucht die App eine einmalige Registrierung bei Microsoft (Azure / Entra ID). Die Anleitung steht in der README von MyNotes.</p>
-    <label class="od-field">
-      <span data-i18n="odClient">Anwendungs-ID (Client-ID)</span>
-      <input id="od-client" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="odClientPh" placeholder="z. B. 1a2b3c4d-…">
-    </label>
-    <label class="od-field">
-      <span data-i18n="odTenant">Verzeichnis-ID (Tenant) – nur für Firmenkonten, sonst leer</span>
-      <input id="od-tenant" type="text" autocomplete="off" spellcheck="false" placeholder="common">
-    </label>
-    <label class="od-field">
-      <span data-i18n="odFolder">Ordner in OneDrive</span>
-      <input id="od-folder" type="text" autocomplete="off" spellcheck="false" placeholder="Berichte-Sicherungen">
-    </label>
+  <!-- Sicherung: Ordner wählen, automatisch beim Schließen -->
+  <dialog id="bk-dialog" class="save-dialog">
+    <h3 data-i18n="bkTitle">Sicherung</h3>
+    <p id="bk-folder" class="save-info"></p>
+    <button type="button" data-bk="choose" data-i18n="bkChoose">📁 Laufwerk und Ordner wählen …</button>
     <label class="od-check">
-      <input id="od-auto" type="checkbox">
-      <span data-i18n="odAuto">Täglich automatisch in OneDrive sichern</span>
+      <input id="bk-auto" type="checkbox">
+      <span data-i18n="bkAuto">Beim Schließen der App automatisch sichern</span>
     </label>
-    <p class="save-info od-auto-hint"><span data-i18n="odAutoHint">Beim Öffnen der App, einmal pro Tag und nur bei Änderungen. Die letzten 14 automatischen Sicherungen bleiben erhalten.</span> <span id="od-auto-last"></span></p>
-    <p id="od-status" class="save-info"></p>
-    <button type="button" data-od="save" data-i18n="save">Speichern</button>
-    <button type="button" data-od="logout" data-i18n="odLogout">Von OneDrive abmelden</button>
-    <button type="button" data-od="cancel" class="cancel" data-i18n="close">Schließen</button>
+    <p class="save-info bk-auto-hint" data-i18n="bkAutoHint">…</p>
+    <p id="bk-status" class="save-info"></p>
+    <button type="button" data-bk="now" data-i18n="bkNow">⤓ Jetzt in den Ordner sichern</button>
+    <button type="button" data-bk="close" class="cancel" data-i18n="close">Schließen</button>
   </dialog>
 
   <!-- Kategorien -->

@@ -53,7 +53,7 @@ erhalten Überschriften und Datumsformat in der gewählten Sprache.
   (Notizen der gelöschten Kategorie wandern in die erste Kategorie)
 - Verschieben (gedrückt halten + ziehen) und Löschen (zur Seite wischen) wie bei den Berichten;
   Teilen/Export/Drucken über ⇪ bzw. ⋮ in der Notiz
-- Notizen und Kategorien sind in der Sicherung (Datei und OneDrive) enthalten
+- Notizen und Kategorien sind in der Sicherung enthalten
 
 **Aufbau eines Berichts**
 - **Titel**, **Datum** (vorbelegt mit heute), **Ort**, **Teilnehmer** und **Notizen** zum ganzen Bericht;
@@ -80,43 +80,28 @@ erhalten Überschriften und Datumsformat in der gewählten Sprache.
 - **Drucken / als PDF speichern** – Druckansicht (Sprachnotizen nur als Hinweis mit Länge)
 
 **Sicherung** (Menü ⋮ in der Liste): alle Berichte inkl. Fotos und Sprachnotizen. Die App fragt, wohin:
-- **☁️ In OneDrive sichern** – lädt die Sicherung direkt in den OneDrive-Ordner `Berichte-Sicherungen`
-  (einmalige Einrichtung nötig, siehe unten)
+- **📁 In „Ordner“ speichern** – in den gemerkten Sicherungsordner (siehe unten)
 - **📤 Teilen** – Android-Teilen-Menü, z. B. „In Drive speichern“ (mit Ordnerwahl), Dateien, E-Mail;
   Android erlaubt dabei keine `.json`-Dateien, daher heißt die Datei `berichte-sicherung-JJJJ-MM-TT.txt`
-- **📁 Speicherort wählen** – nur wo der Browser das kann (z. B. Chrome/Edge am PC)
+- **📁 Speicherort wählen (Gerät oder Cloud)** – Speichern-Dialog des Systems, auch mit Cloud-Speichern
 - **⤓ In „Downloads“ speichern** – `berichte-sicherung-JJJJ-MM-TT.json`
 
 **Sicherung importieren** spielt sie wieder ein
 (auch ältere Notizen-Sicherungen und `.txt`-Dateien). Frühere Notizen wurden automatisch zu Berichten
 mit einem Unterpunkt.
 
-### OneDrive einrichten (einmalig)
+### Sicherungsordner und automatische Sicherung
 
-Die App meldet sich direkt bei Microsoft an und lädt nur in den eigenen OneDrive hoch (Berechtigung
-`Files.ReadWrite`). Dafür braucht sie eine **App-Registrierung** bei Microsoft:
-
-1. https://entra.microsoft.com (oder https://portal.azure.com) mit dem Microsoft-Konto öffnen →
-   **App-Registrierungen → Neue Registrierung**.
-2. Name: `Berichte`. **Unterstützte Kontotypen:**
-   - privates OneDrive: „Konten in einem beliebigen Organisationsverzeichnis … und persönliche Microsoft-Konten“
-   - Firmen-OneDrive: „Nur Konten in diesem Organisationsverzeichnis“ (meist macht das die IT)
-3. **Umleitungs-URI:** Plattform **„Single-Page-Anwendung (SPA)“**, Adresse `https://gt4371.github.io/MyNotes/`
-   → **Registrieren**.
-4. **API-Berechtigungen → Berechtigung hinzufügen → Microsoft Graph → Delegierte Berechtigungen:**
-   `Files.ReadWrite` und `offline_access` hinzufügen.
-5. Auf der Übersichtsseite die **Anwendungs-ID (Client)** kopieren (bei Firmenkonten auch die
-   **Verzeichnis-ID (Mandant)**).
-6. In der App: Menü ⋮ → **OneDrive einrichten …** → IDs eintragen → Speichern.
-7. Optional: **„Täglich automatisch in OneDrive sichern“** anhaken. Dann sichert die App beim Öffnen (bzw. solange sie
-   offen ist) einmal pro Tag – nur wenn sich seit der letzten automatischen Sicherung etwas geändert hat – als
-   `berichte-sicherung-auto-JJJJ-MM-TT.json`. Die letzten 14 automatischen Sicherungen bleiben, ältere löscht die App;
-   manuelle Sicherungen werden nicht angerührt. Eine Web-App kann nicht laufen, während sie geschlossen ist –
-   die Sicherung passiert also beim nächsten Öffnen. Ist die Microsoft-Anmeldung abgelaufen (nach ca. 24 Stunden),
-   erscheint ein Hinweis mit **„Anmelden“**; nach der Anmeldung läuft die Sicherung automatisch weiter.
-8. Manuell: Menü ⋮ → **Sicherung exportieren → ☁️ In OneDrive sichern**. Beim ersten Mal kommt die Microsoft-Anmeldung,
-   danach lädt die App die Sicherung automatisch hoch. Später reicht ein Tipp (die Anmeldung hält ca. 24 Stunden,
-   danach kommt sie erneut).
+Menü ⋮ → **💾 Sicherungsordner & automatische Sicherung**:
+- **📁 Laufwerk und Ordner wählen** – einmal auswählen, die App merkt sich den Ordner. Im Auswahlfenster von
+  Android stehen neben dem Gerät auch Cloud-Speicher (z. B. Google Drive, OneDrive), sofern deren App die
+  Ordnerauswahl unterstützt.
+- **Beim Schließen der App automatisch sichern** – beim Verlassen oder Schließen der App wird, wenn sich etwas
+  geändert hat, `berichte-sicherung-auto-JJJJ-MM-TT.json` in den Ordner geschrieben (eine Datei pro Tag,
+  die letzten 14 bleiben, manuelle Sicherungen werden nicht angerührt). Wurde die Sicherung beim Schließen
+  nicht fertig, holt die App sie beim nächsten Öffnen nach.
+- Fragt der Browser nach einem Neustart erneut nach dem Zugriff, erscheint ein Hinweis mit **„Erlauben“**.
+- Benötigt Chrome ab ca. Version 155 (Android) bzw. Chrome/Edge am PC; andere Browser zeigen einen Hinweis.
 
 ⚠️ Die Daten liegen im Browser. Wer in Chrome „Browserdaten löschen“ inkl. Website-Daten wählt, löscht sie mit –
 deshalb regelmäßig eine **Sicherung exportieren**. Das Menü zeigt, wann zuletzt gesichert wurde, und die App-Version.
