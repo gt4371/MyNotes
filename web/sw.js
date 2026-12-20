@@ -1,6 +1,6 @@
 // Offline-Unterstützung: App-Dateien werden zwischengespeichert.
 // Bei Änderungen an den Dateien VERSION erhöhen, damit alle Geräte die neue Fassung laden.
-const VERSION = 'berichte-v20';
+const VERSION = 'berichte-v21';
 const FILES = [
   './',
   'index.html',

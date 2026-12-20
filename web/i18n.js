@@ -198,6 +198,7 @@ const I18N = {
     autoDone: 'Automatische Sicherung in „{f}“ gespeichert',
     autoFailed: 'Automatische Sicherung fehlgeschlagen: {e}',
     autoOnInfo: 'Automatische Sicherung beim Schließen: „{f}“',
+    cloudHint: '☁️ Google Drive, OneDrive & Co.: im Auswahlfenster oben links auf ☰ tippen. Fehlen sie dort, „Teilen“ → „In Drive speichern“ verwenden.',
   },
 
   it: {
@@ -385,6 +386,7 @@ const I18N = {
     autoDone: 'Backup automatico salvato in “{f}”',
     autoFailed: 'Backup automatico non riuscito: {e}',
     autoOnInfo: 'Backup automatico alla chiusura: “{f}”',
+    cloudHint: '☁️ Google Drive, OneDrive ecc.: nella finestra di selezione tocca ☰ in alto a sinistra. Se non compaiono, usa “Condividi” → “Salva su Drive”.',
   },
 
   en: {
@@ -572,6 +574,7 @@ const I18N = {
     autoDone: 'Automatic backup saved to “{f}”',
     autoFailed: 'Automatic backup failed: {e}',
     autoOnInfo: 'Automatic backup when closing: “{f}”',
+    cloudHint: '☁️ Google Drive, OneDrive etc.: in the picker, tap ☰ at the top left. If they are missing there, use “Share” → “Save to Drive”.',
   },
 
   fr: {
@@ -759,6 +762,7 @@ const I18N = {
     autoDone: 'Sauvegarde automatique enregistrée dans « {f} »',
     autoFailed: 'Échec de la sauvegarde automatique : {e}',
     autoOnInfo: 'Sauvegarde automatique à la fermeture : « {f} »',
+    cloudHint: '☁️ Google Drive, OneDrive, etc. : dans la fenêtre de sélection, touchez ☰ en haut à gauche. S’ils n’y figurent pas, utilisez « Partager » → « Enregistrer dans Drive ».',
   },
 };
 

@@ -9,7 +9,7 @@
    Die Foto-/Audiodaten selbst liegen getrennt im Store "files" (Schlüssel = Anhang-id).
    ====================================================================== */
 
-const APP_VERSION = '1.20 (20.12.2026)';
+const APP_VERSION = '1.21 (20.12.2026)';
 const DB_NAME = 'notizen';
 let dbPromise = null;
 
@@ -1624,6 +1624,7 @@ async function saveWithChoice(json, base, count, missing) {
   const size = bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : fmtMB(bytes);
   $('#save-info').textContent = count === 1 ? t('sizeQuestionOne', { s: size }) : t('sizeQuestionMany', { n: count, s: size });
   dlg.querySelector('[data-save="picker"]').hidden = !canPick;
+  $('#cloud-hint').hidden = !canPick;
   const folderBtn = dlg.querySelector('[data-save="folder"]');
   folderBtn.hidden = !backupDir;
   if (backupDir) folderBtn.textContent = t('sdFolder', { f: backupDir.name });
