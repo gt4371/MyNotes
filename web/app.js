@@ -9,7 +9,7 @@
    Die Foto-/Audiodaten selbst liegen getrennt im Store "files" (Schlüssel = Anhang-id).
    ====================================================================== */
 
-const APP_VERSION = '1.18 (20.12.2026)';
+const APP_VERSION = '1.19 (20.12.2026)';
 const DB_NAME = 'notizen';
 let dbPromise = null;
 
@@ -1464,7 +1464,8 @@ $('#menu-btn').addEventListener('click', async e => {
   e.stopPropagation();
   const last = localStorage.getItem('lastBackup');
   const info = t('lastBackup', { d: last ? formatStamp(Number(last)) : t('never') }) + '\n' +
-    t('reportsCount', { n: reports.size }) + ' · ' + t('notesCount', { n: qnotes.size }) + '\n' + t('appVersion', { v: APP_VERSION });
+    t('reportsCount', { n: reports.size }) + ' · ' + t('notesCount', { n: qnotes.size }) + '\n' +
+    (odCfg().auto && odCfg().clientId ? t('odAutoOn') + '\n' : '') + t('appVersion', { v: APP_VERSION });
   toggleMenu($('#main-menu'));
   $('#backup-info').textContent = info;
   if (navigator.storage && navigator.storage.estimate) {
@@ -1777,6 +1778,12 @@ async function odHandleRedirect() {
   // Sicherung, die vor der Anmeldung angefordert wurde, jetzt hochladen
   const pending = Number(localStorage.getItem('odPending') || 0);
   localStorage.removeItem('odPending');
+  if (localStorage.getItem('odPendingAuto')) { // Anmeldung kam aus der automatischen Sicherung
+    localStorage.removeItem('odPendingAuto');
+    toast(t('odSignedIn'));
+    await autoBackupCheck({ force: true });
+    return true;
+  }
   if (pending && Date.now() - pending < 30 * 60000) {
     toast(t('odSignedInUploading'));
     const { json, base, count, missing } = await buildBackup();
@@ -1789,27 +1796,35 @@ async function odHandleRedirect() {
 }
 
 /** Lädt die Datei in den OneDrive-Ordner. Rückgabe: Beschreibung, 'redirect' (Anmeldung läuft) oder 'setup'. */
-async function oneDriveBackup(file) {
+/**
+ * Lädt die Datei in den OneDrive-Ordner. Rückgabe: Beschreibung, 'redirect' (Anmeldung läuft), 'setup'
+ * oder – mit silent – 'login' (Anmeldung nötig, es wird nicht weitergeleitet).
+ * replace: gleichnamige Datei ersetzen (tägliche automatische Sicherung) statt umbenennen.
+ */
+async function oneDriveBackup(file, { silent = false, replace = false } = {}) {
   if (!odCfg().clientId) {
+    if (silent) return 'setup';
     openOneDriveSetup(t('odEnterId'));
     return 'setup';
   }
   if (!navigator.onLine) throw new Error(t('noInternet'));
   const token = await odAccessToken();
   if (!token) {
+    if (silent) return 'login';
     toast(t('odRedirecting'));
     await odLogin();
     return 'redirect';
   }
-  toast(t('odUploading'));
+  if (!silent) toast(t('odUploading'));
   const path = `${odFolder()}/${file.name}`.split('/').map(encodeURIComponent).join('/');
   const sess = await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/${path}:/createUploadSession`, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'rename' } }),
+    body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': replace ? 'replace' : 'rename' } }),
   });
   if (sess.status === 401) {
     localStorage.removeItem('odTokens');
+    if (silent) return 'login';
     await odLogin();
     return 'redirect';
   }
@@ -1833,12 +1848,87 @@ async function oneDriveBackup(file) {
   return `OneDrive: ${odFolder()}/${name}`;
 }
 
+/* ---------- Tägliche automatische Sicherung in OneDrive ---------- */
+
+const AUTO_KEEP = 14; // so viele automatische Sicherungen bleiben in OneDrive
+let autoRunning = false;
+
+/**
+ * Läuft beim Öffnen der App und regelmäßig, solange sie offen ist: einmal pro Tag, und nur wenn sich
+ * seit der letzten automatischen Sicherung etwas geändert hat. Ist die Microsoft-Anmeldung abgelaufen,
+ * erscheint ein Hinweis mit „Anmelden“ (keine ungefragte Weiterleitung).
+ */
+async function autoBackupCheck({ force = false } = {}) {
+  const cfg = odCfg();
+  if (!cfg.auto || !cfg.clientId || autoRunning || !navigator.onLine) return;
+  if (location.search.includes('code=')) return; // Rückkehr von der Anmeldung wird gerade verarbeitet
+  const today = isoDate(Date.now());
+  if (!force && localStorage.getItem('odAutoDay') === today) return;
+  const lastChange = Math.max(0, ...[...reports.values(), ...qnotes.values()].map(r => r.updated || 0));
+  const lastOk = Number(localStorage.getItem('odAutoLast') || 0);
+  if (!lastChange || lastChange <= lastOk) { localStorage.setItem('odAutoDay', today); return; } // nichts Neues
+  autoRunning = true;
+  try {
+    const { json, count, missing } = await buildBackup();
+    const file = new File([json], `${t('fileBackup')}-auto-${today}.json`, { type: 'application/json' });
+    const res = await oneDriveBackup(file, { silent: true, replace: true });
+    if (res === 'login') {
+      if (sessionStorage.getItem('odAutoNag') !== today) {
+        sessionStorage.setItem('odAutoNag', today);
+        toast(t('odAutoNeedLogin'), t('odSignIn'), () => { localStorage.setItem('odPendingAuto', '1'); odLogin(); });
+      }
+      return;
+    }
+    if (res && res !== 'setup' && res !== 'redirect') {
+      const now = String(Date.now());
+      localStorage.setItem('odAutoDay', today);
+      localStorage.setItem('odAutoLast', now);
+      localStorage.setItem('lastBackup', now);
+      toast(t('odAutoDone', { n: count }) + (missing ? t('missingAtts', { n: missing }) : ''));
+      odPruneAuto().catch(() => { /* Aufräumen ist nicht wichtig */ });
+    }
+  } catch (err) {
+    if (sessionStorage.getItem('odAutoErr') !== today) {
+      sessionStorage.setItem('odAutoErr', today);
+      toast(t('odAutoFailed', { e: err.message }));
+    }
+  } finally {
+    autoRunning = false;
+  }
+}
+
+/** Ältere automatische Sicherungen in OneDrive löschen (die letzten AUTO_KEEP bleiben). */
+async function odPruneAuto() {
+  const token = await odAccessToken();
+  if (!token) return;
+  const path = odFolder().split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/${path}:/children?$select=id,name&$top=500`, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  if (!res.ok) return;
+  const data = await res.json();
+  const autos = (data.value || []).filter(f => /-auto-\d{4}-\d{2}-\d{2}\.json$/.test(f.name))
+    .sort((a, b) => b.name.slice(-15).localeCompare(a.name.slice(-15)));
+  for (const f of autos.slice(AUTO_KEEP)) {
+    await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${encodeURIComponent(f.id)}`, {
+      method: 'DELETE', headers: { Authorization: 'Bearer ' + token },
+    });
+  }
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoBackupCheck, 1500); });
+window.addEventListener('online', () => setTimeout(autoBackupCheck, 1500));
+setInterval(autoBackupCheck, 30 * 60000);
+
 function openOneDriveSetup(hint) {
   const dlg = $('#od-dialog');
   const cfg = odCfg();
   $('#od-client').value = cfg.clientId || '';
   $('#od-tenant').value = cfg.tenant && cfg.tenant !== 'common' ? cfg.tenant : '';
   $('#od-folder').value = cfg.folder || '';
+  $('#od-auto').checked = !!cfg.auto;
+  const lastAuto = Number(localStorage.getItem('odAutoLast') || 0);
+  $('#od-auto-last').textContent = cfg.auto && lastAuto ? t('odAutoLast', { d: formatStamp(lastAuto) }) : '';
   const signedIn = !!odTokens();
   $('#od-status').textContent = (hint ? hint + ' ' : '') +
     (cfg.clientId ? (signedIn ? t('odStatusSignedIn') : t('odStatusSetup')) : t('odStatusNone')) +
@@ -1858,11 +1948,15 @@ $('#od-dialog').addEventListener('click', e => {
       return;
     }
     const old = odCfg();
-    const cfg = { clientId, tenant: $('#od-tenant').value.trim() || 'common', folder: $('#od-folder').value.trim() };
+    const cfg = {
+      clientId, tenant: $('#od-tenant').value.trim() || 'common', folder: $('#od-folder').value.trim(),
+      auto: $('#od-auto').checked,
+    };
     localStorage.setItem('odConfig', JSON.stringify(cfg));
     if (old.clientId !== cfg.clientId || (old.tenant || 'common') !== cfg.tenant) localStorage.removeItem('odTokens');
     dlg.close();
     toast(clientId ? t('odSaved') : t('odCleared'));
+    if (cfg.auto && !old.auto) { localStorage.removeItem('odAutoDay'); setTimeout(autoBackupCheck, 800); }
   } else if (b.dataset.od === 'logout') {
     localStorage.removeItem('odTokens');
     dlg.close();
@@ -2180,7 +2274,8 @@ applyStaticTexts();
     toast(t('storageUnavailable', { e: err.message }));
   }
   await route();
-  odHandleRedirect().catch(err => toast('OneDrive: ' + err.message));
+  await odHandleRedirect().catch(err => toast('OneDrive: ' + err.message));
+  setTimeout(autoBackupCheck, 2500);
 })();
 
 if ('serviceWorker' in navigator) {

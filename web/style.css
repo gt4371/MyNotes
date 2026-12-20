@@ -415,3 +415,8 @@ mark { background: rgba(255, 179, 0, .4); color: inherit; border-radius: 2px; }
 }
 .cat-dialog .cat-row button:disabled { opacity: .35; }
 .cat-dialog [data-cat="add"] { text-align: center; color: var(--primary); font-weight: 600; margin-top: 6px; }
+
+/* Automatische Sicherung */
+.od-check { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; font-size: 15px; font-weight: 600; }
+.od-check input { width: 22px; height: 22px; accent-color: var(--primary); flex: none; }
+.od-auto-hint { margin-top: 0; }

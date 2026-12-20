@@ -108,7 +108,13 @@ Die App meldet sich direkt bei Microsoft an und lädt nur in den eigenen OneDriv
 5. Auf der Übersichtsseite die **Anwendungs-ID (Client)** kopieren (bei Firmenkonten auch die
    **Verzeichnis-ID (Mandant)**).
 6. In der App: Menü ⋮ → **OneDrive einrichten …** → IDs eintragen → Speichern.
-7. Menü ⋮ → **Sicherung exportieren → ☁️ In OneDrive sichern**. Beim ersten Mal kommt die Microsoft-Anmeldung,
+7. Optional: **„Täglich automatisch in OneDrive sichern“** anhaken. Dann sichert die App beim Öffnen (bzw. solange sie
+   offen ist) einmal pro Tag – nur wenn sich seit der letzten automatischen Sicherung etwas geändert hat – als
+   `berichte-sicherung-auto-JJJJ-MM-TT.json`. Die letzten 14 automatischen Sicherungen bleiben, ältere löscht die App;
+   manuelle Sicherungen werden nicht angerührt. Eine Web-App kann nicht laufen, während sie geschlossen ist –
+   die Sicherung passiert also beim nächsten Öffnen. Ist die Microsoft-Anmeldung abgelaufen (nach ca. 24 Stunden),
+   erscheint ein Hinweis mit **„Anmelden“**; nach der Anmeldung läuft die Sicherung automatisch weiter.
+8. Manuell: Menü ⋮ → **Sicherung exportieren → ☁️ In OneDrive sichern**. Beim ersten Mal kommt die Microsoft-Anmeldung,
    danach lädt die App die Sicherung automatisch hoch. Später reicht ein Tipp (die Anmeldung hält ca. 24 Stunden,
    danach kommt sie erneut).
 

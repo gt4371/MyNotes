@@ -205,6 +205,14 @@ const I18N = {
     catHoliday: 'Urlaub',
     catLeisure: 'Freizeit',
     catShopping: 'Einkaufen',
+    odAuto: 'Täglich automatisch in OneDrive sichern',
+    odAutoHint: 'Beim Öffnen der App, einmal pro Tag und nur bei Änderungen. Die letzten 14 automatischen Sicherungen bleiben erhalten.',
+    odAutoLast: 'Zuletzt: {d}.',
+    odAutoDone: 'Automatische Sicherung in OneDrive erledigt',
+    odAutoFailed: 'Automatische OneDrive-Sicherung fehlgeschlagen: {e}',
+    odAutoNeedLogin: 'Für die tägliche OneDrive-Sicherung ist eine neue Anmeldung nötig.',
+    odSignIn: 'Anmelden',
+    odAutoOn: 'Tägliche OneDrive-Sicherung: an',
   },
 
   it: {
@@ -399,6 +407,14 @@ const I18N = {
     catHoliday: 'Vacanze',
     catLeisure: 'Tempo libero',
     catShopping: 'Spesa',
+    odAuto: 'Backup automatico giornaliero su OneDrive',
+    odAutoHint: 'All’apertura dell’app, una volta al giorno e solo in caso di modifiche. Vengono conservati gli ultimi 14 backup automatici.',
+    odAutoLast: 'Ultimo: {d}.',
+    odAutoDone: 'Backup automatico su OneDrive completato',
+    odAutoFailed: 'Backup automatico su OneDrive non riuscito: {e}',
+    odAutoNeedLogin: 'Per il backup giornaliero su OneDrive è necessario accedere di nuovo.',
+    odSignIn: 'Accedi',
+    odAutoOn: 'Backup giornaliero OneDrive: attivo',
   },
 
   en: {
@@ -593,6 +609,14 @@ const I18N = {
     catHoliday: 'Holiday',
     catLeisure: 'Leisure',
     catShopping: 'Shopping',
+    odAuto: 'Back up to OneDrive automatically every day',
+    odAutoHint: 'When the app is opened, once a day and only if something changed. The last 14 automatic backups are kept.',
+    odAutoLast: 'Last: {d}.',
+    odAutoDone: 'Automatic OneDrive backup done',
+    odAutoFailed: 'Automatic OneDrive backup failed: {e}',
+    odAutoNeedLogin: 'The daily OneDrive backup needs you to sign in again.',
+    odSignIn: 'Sign in',
+    odAutoOn: 'Daily OneDrive backup: on',
   },
 
   fr: {
@@ -787,6 +811,14 @@ const I18N = {
     catHoliday: 'Vacances',
     catLeisure: 'Loisirs',
     catShopping: 'Courses',
+    odAuto: 'Sauvegarde automatique quotidienne sur OneDrive',
+    odAutoHint: 'À l’ouverture de l’app, une fois par jour et seulement en cas de modification. Les 14 dernières sauvegardes automatiques sont conservées.',
+    odAutoLast: 'Dernière : {d}.',
+    odAutoDone: 'Sauvegarde automatique sur OneDrive effectuée',
+    odAutoFailed: 'Échec de la sauvegarde automatique sur OneDrive : {e}',
+    odAutoNeedLogin: 'La sauvegarde quotidienne sur OneDrive nécessite une nouvelle connexion.',
+    odSignIn: 'Se connecter',
+    odAutoOn: 'Sauvegarde quotidienne OneDrive : activée',
   },
 };
 

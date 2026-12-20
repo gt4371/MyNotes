@@ -159,6 +159,11 @@
       <span data-i18n="odFolder">Ordner in OneDrive</span>
       <input id="od-folder" type="text" autocomplete="off" spellcheck="false" placeholder="Berichte-Sicherungen">
     </label>
+    <label class="od-check">
+      <input id="od-auto" type="checkbox">
+      <span data-i18n="odAuto">Täglich automatisch in OneDrive sichern</span>
+    </label>
+    <p class="save-info od-auto-hint"><span data-i18n="odAutoHint">Beim Öffnen der App, einmal pro Tag und nur bei Änderungen. Die letzten 14 automatischen Sicherungen bleiben erhalten.</span> <span id="od-auto-last"></span></p>
     <p id="od-status" class="save-info"></p>
     <button type="button" data-od="save" data-i18n="save">Speichern</button>
     <button type="button" data-od="logout" data-i18n="odLogout">Von OneDrive abmelden</button>
