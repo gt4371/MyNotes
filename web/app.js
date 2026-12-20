@@ -4,22 +4,25 @@
    Datenmodell
    Bericht: { id, title, date (JJJJ-MM-TT), place, people, notes, created, updated, items: [Unterpunkt] }
    Unterpunkt: { id, title, text, attachments: [{ id, kind: 'photo'|'audio', type, created, duration? }] }
+   Notiz: gleicher Aufbau wie ein Bericht mit kind: 'note', category und genau einem Unterpunkt
+   (Titel/Text/Fotos/Sprachnotizen der Notiz) – gespeichert im Store "qnotes".
    Die Foto-/Audiodaten selbst liegen getrennt im Store "files" (Schlüssel = Anhang-id).
    ====================================================================== */
 
-const APP_VERSION = '1.17 (30.11.2026)';
+const APP_VERSION = '1.18 (20.12.2026)';
 const DB_NAME = 'notizen';
 let dbPromise = null;
 
 function openDb() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 3);
+      const req = indexedDB.open(DB_NAME, 4);
       req.onupgradeneeded = e => {
         const db = req.result;
         const tx = req.transaction;
         if (!db.objectStoreNames.contains('notes')) db.createObjectStore('notes', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('qnotes')) db.createObjectStore('qnotes', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('reports')) {
           const reports = db.createObjectStore('reports', { keyPath: 'id' });
           // Bisherige Notizen (Version 1/2) als Berichte übernehmen
@@ -52,17 +55,24 @@ async function dbTx(stores, mode, fn) {
 }
 
 const dbAllReports = () => dbTx('reports', 'readonly', tx => tx.objectStore('reports').getAll());
-const dbPutReports = list => dbTx('reports', 'readwrite', tx => list.forEach(r => tx.objectStore('reports').put(r)));
+const dbPut = (store, list) => dbTx(store, 'readwrite', tx => list.forEach(r => tx.objectStore(store).put(r)));
+const dbPutReports = list => dbPut('reports', list);
+const dbAllNotes = () => dbTx('qnotes', 'readonly', tx => tx.objectStore('qnotes').getAll());
 const dbGetFile = id => dbTx('files', 'readonly', tx => tx.objectStore('files').get(id));
 const dbPutFiles = list => dbTx('files', 'readwrite', tx => list.forEach(f => tx.objectStore('files').put(f)));
 const dbDeleteFiles = ids => dbTx('files', 'readwrite', tx => ids.forEach(id => tx.objectStore('files').delete(id)));
-const dbDeleteReport = (id, fileIds) => dbTx(['reports', 'files'], 'readwrite', tx => {
-  tx.objectStore('reports').delete(id);
+const dbDeleteEntry = (store, id, fileIds) => dbTx([store, 'files'], 'readwrite', tx => {
+  tx.objectStore(store).delete(id);
   fileIds.forEach(f => tx.objectStore('files').delete(f));
 });
 
-/** Alle Berichte im Speicher, nach id. */
+/** Alle Berichte bzw. Notizen im Speicher, nach id. */
 const reports = new Map();
+const qnotes = new Map();
+const REPS = { kind: 'report', map: reports, store: 'reports', listSel: '#reports' };
+const NOTES = { kind: 'note', map: qnotes, store: 'qnotes', listSel: '#qnotes' };
+const collOf = r => (r && r.kind === 'note' ? NOTES : REPS);
+const isStored = r => collOf(r).map.has(r.id);
 
 function newId() {
   return (crypto.randomUUID && crypto.randomUUID()) ||
@@ -101,6 +111,7 @@ function normalize(r) {
     updated: Number(r.updated) || created,
     items: Array.isArray(r.items) ? r.items.map(normalizeItem) : [],
     ...(Number.isFinite(Number(r.order)) && r.order !== null && r.order !== '' ? { order: Number(r.order) } : {}),
+    ...(r.kind === 'note' ? { kind: 'note', category: String(r.category || '') } : {}),
   };
 }
 
@@ -131,10 +142,11 @@ function requestPersistence() {
 }
 
 async function saveReport(r) {
+  const coll = collOf(r);
   r.updated = Date.now();
   requestPersistence();
-  await dbPutReports([r]);
-  reports.set(r.id, clone(r));
+  await dbPut(coll.store, [r]);
+  coll.map.set(r.id, clone(r));
 }
 
 /** Blob-URLs der Anhänge (für Vorschaubilder und Wiedergabe), nach Anhang-id */
@@ -235,7 +247,9 @@ function attachmentFileName(r, itemIndex, att, attIndex) {
 }
 
 function reportFileName(r) {
-  return `${t('fileReport')} ${r.date} ${safeFileName(displayTitle(r))}.html`;
+  return r.kind === 'note'
+    ? `${t('note')} ${r.date} ${safeFileName(noteTitle(r))}.html`
+    : `${t('fileReport')} ${r.date} ${safeFileName(displayTitle(r))}.html`;
 }
 
 function downloadBlob(filename, blob) {
@@ -294,20 +308,25 @@ const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) ||
   b.date.localeCompare(a.date) || b.updated - a.updated;
 
 /** Berichte ohne Position (ältere, importierte) bekommen eine – neue/importierte oben, nach Datum. */
-async function ensureOrder() {
-  const all = [...reports.values()];
+async function ensureOrder(coll = REPS) {
+  const all = [...coll.map.values()];
   const missing = all.filter(r => !Number.isFinite(r.order))
     .sort((a, b) => b.date.localeCompare(a.date) || b.updated - a.updated);
   if (!missing.length) return;
   const hasOrdered = all.some(r => Number.isFinite(r.order));
   const min = Math.min(0, ...all.filter(r => Number.isFinite(r.order)).map(r => r.order));
   missing.forEach((r, i) => { r.order = hasOrdered ? min - missing.length + i : i; });
-  await dbPutReports(missing).catch(() => {});
+  await dbPut(coll.store, missing).catch(() => {});
 }
 
-const topOrder = () => Math.min(0, ...[...reports.values()].filter(r => Number.isFinite(r.order)).map(r => r.order)) - 1;
+const topOrder = (coll = REPS) => Math.min(0, ...[...coll.map.values()].filter(r => Number.isFinite(r.order)).map(r => r.order)) - 1;
 
 function renderList() {
+  updateTabs();
+  if (activeTab === 'notes') renderNoteList(); else renderReportList();
+}
+
+function renderReportList() {
   const query = $('#search').value.trim();
   const q = query.toLowerCase();
   const list = [...reports.values()]
@@ -355,12 +374,110 @@ function renderList() {
     : t('emptyList');
 }
 
-$('#reports').addEventListener('click', e => {
+/* ---------- Notizen-Liste ---------- */
+
+const noteItem = n => n.items[0] || { title: '', text: '', attachments: [] };
+
+function noteTitle(n) {
+  const it = noteItem(n);
+  return it.title.trim() || it.text.trim().split('\n')[0].trim() || t('untitledNote');
+}
+
+function renderNoteList() {
+  const query = $('#search').value.trim();
+  const q = query.toLowerCase();
+  const cats = getCategories();
+  const filter = cats.some(c => c.id === catFilter) ? catFilter : '';
+  const all = [...qnotes.values()].sort(byOrder);
+  const counts = new Map();
+  all.forEach(n => { const c = catOf(n).id; counts.set(c, (counts.get(c) || 0) + 1); });
+
+  $('#cat-chips').innerHTML = [
+    `<button type="button" class="chip${filter ? '' : ' active'}" data-cat="">${escapeHtml(t('allCats'))} <span>${all.length}</span></button>`,
+    ...cats.map(c => `<button type="button" class="chip${filter === c.id ? ' active' : ''}" data-cat="${escapeHtml(c.id)}">${escapeHtml(c.name)} <span>${counts.get(c.id) || 0}</span></button>`),
+  ].join('');
+
+  const list = all.filter(n => (!filter || catOf(n).id === filter) && matches(n, q));
+  $('#qnotes').innerHTML = list.map(n => {
+    const it = noteItem(n);
+    const photo = it.attachments.find(a => a.kind === 'photo');
+    const p = it.attachments.filter(a => a.kind === 'photo').length;
+    const a = it.attachments.filter(a => a.kind === 'audio').length;
+    const body = it.title.trim() ? it.text.trim() : it.text.trim().split('\n').slice(1).join(' ');
+    const preview = body.replace(/\s+/g, ' ');
+    const meta = [p ? `📷 ${p}` : '', a ? `🎤 ${a}` : ''].filter(Boolean).join(' · ');
+    return `<li class="note-wrap" data-id="${escapeHtml(n.id)}">
+     <div class="swipe-bg" aria-hidden="true"><span>🗑 ${t('swipeDelete')}</span><span>${t('swipeDelete')} 🗑</span></div>
+     <div class="note" data-id="${escapeHtml(n.id)}" tabindex="0">
+      <div class="note-row">
+        <div>
+          <h2>${highlight(noteTitle(n), query)}</h2>
+          <time><span class="cat-badge">${escapeHtml(catOf(n).name)}</span> ${formatStamp(n.updated)}</time>
+          ${preview ? `<p>${highlight(preview.slice(0, 300), query)}</p>` : ''}
+          ${meta ? `<span class="badges">${meta}</span>` : ''}
+        </div>
+        ${photo ? `<img class="note-thumb" data-file="${escapeHtml(photo.id)}" alt="">` : ''}
+      </div>
+     </div>
+    </li>`;
+  }).join('');
+
+  document.querySelectorAll('#qnotes img[data-file]').forEach(async img => {
+    const url = await fileUrl(img.dataset.file).catch(() => null);
+    if (url) img.src = url;
+  });
+
+  const hint = $('#list-hint');
+  hint.hidden = list.length === 0;
+  hint.textContent = query ? t('hintSearch') : t('hintList');
+  const empty = $('#empty');
+  empty.hidden = list.length > 0;
+  empty.textContent = query ? t('noHits') : (filter ? t('emptyCat') : t('emptyNotes'));
+}
+
+$('#cat-chips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  catFilter = chip.dataset.cat;
+  try { localStorage.setItem('catFilter', catFilter); } catch { /* egal */ }
+  renderNoteList();
+});
+
+/* ---------- Reiter Berichte / Notizen ---------- */
+
+let activeTab = (() => { try { return localStorage.getItem('tab') === 'notes' ? 'notes' : 'reports'; } catch { return 'reports'; } })();
+let catFilter = (() => { try { return localStorage.getItem('catFilter') || ''; } catch { return ''; } })();
+
+function updateTabs() {
+  const notes = activeTab === 'notes';
+  $('#tab-reports').classList.toggle('active', !notes);
+  $('#tab-notes').classList.toggle('active', notes);
+  $('#tab-reports').setAttribute('aria-selected', String(!notes));
+  $('#tab-notes').setAttribute('aria-selected', String(notes));
+  $('#reports').hidden = notes;
+  $('#qnotes').hidden = !notes;
+  $('#cat-chips').hidden = !notes;
+  $('#search').placeholder = notes ? t('notesSearchPh') : t('searchPh');
+  $('#add-btn').setAttribute('aria-label', notes ? t('newNote') : t('newReport'));
+}
+
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  if (activeTab === b.dataset.tab) return;
+  activeTab = b.dataset.tab;
+  try { localStorage.setItem('tab', activeTab); } catch { /* egal */ }
+  $('#search').value = '';
+  window.scrollTo(0, 0);
+  renderList();
+}));
+
+/* ---------- Antippen, Tastatur ---------- */
+
+['#reports', '#qnotes'].forEach(sel => $(sel).addEventListener('click', e => {
   const card = e.target.closest('.note');
   if (!card) return;
   if (suppressClick) { suppressClick = false; return; } // war Wischen/Ziehen, kein Antippen
-  openReport(card.dataset.id);
-});
+  if (sel === '#qnotes') openNote(card.dataset.id); else openReport(card.dataset.id);
+}));
 
 /* ---------- Gesten in der Übersicht: gedrückt halten + ziehen = verschieben, wischen = löschen ---------- */
 
@@ -368,16 +485,17 @@ const LONG_PRESS_MS = 450;
 let gesture = null;       // { wrap, card, id, x0, y0, mode: 'pending'|'swipe'|'drag'|'scroll', timer, ... }
 let suppressClick = false;
 
-$('#reports').addEventListener('contextmenu', e => { if (e.target.closest('.note')) e.preventDefault(); });
+const onListContext = e => { if (e.target.closest('.note')) e.preventDefault(); };
 
-$('#reports').addEventListener('pointerdown', e => {
+const onListPointerDown = e => {
   suppressClick = false; // neue Berührung → ein folgender Klick ist echtes Antippen
   const card = e.target.closest('.note');
   if (!card || (e.pointerType === 'mouse' && e.button !== 0)) return;
   const wrap = card.closest('.note-wrap');
-  gesture = { wrap, card, id: card.dataset.id, x0: e.clientX, y0: e.clientY, mode: 'pending', pid: e.pointerId };
+  const coll = card.closest('#qnotes') ? NOTES : REPS;
+  gesture = { wrap, card, coll, id: card.dataset.id, x0: e.clientX, y0: e.clientY, mode: 'pending', pid: e.pointerId };
   gesture.timer = setTimeout(() => startDrag(e.clientY), LONG_PRESS_MS);
-});
+};
 
 function startDrag(y) {
   if (!gesture || gesture.mode !== 'pending') return;
@@ -396,9 +514,15 @@ function startDrag(y) {
 }
 
 // Während des Ziehens das Scrollen der Seite verhindern
-$('#reports').addEventListener('touchmove', e => {
+const onListTouchMove = e => {
   if (gesture && (gesture.mode === 'drag' || gesture.mode === 'swipe')) e.preventDefault();
-}, { passive: false });
+};
+
+['#reports', '#qnotes'].forEach(sel => {
+  $(sel).addEventListener('contextmenu', onListContext);
+  $(sel).addEventListener('pointerdown', onListPointerDown);
+  $(sel).addEventListener('touchmove', onListTouchMove, { passive: false });
+});
 
 window.addEventListener('pointermove', e => {
   if (!gesture || e.pointerId !== gesture.pid) return;
@@ -467,7 +591,7 @@ async function endGesture(e, cancelled) {
       g.card.style.transform = `translateX(${(g.dx > 0 ? 1 : -1) * (w + 40)}px)`;
       g.wrap.style.transition = 'opacity .18s';
       g.wrap.style.opacity = '0';
-      setTimeout(async () => { await removeReport(g.id); renderList(); }, 180);
+      setTimeout(async () => { await removeReport(g.id, g.coll); renderList(); }, 180);
     } else {
       g.card.style.transition = 'transform .18s ease-out';
       g.card.style.transform = '';
@@ -477,7 +601,7 @@ async function endGesture(e, cancelled) {
     suppressClick = true;
     g.wrap.classList.remove('dragging');
     g.wrap.style.transform = '';
-    await saveListOrder();
+    await saveListOrder(g.coll);
   }
 }
 window.addEventListener('pointerup', e => endGesture(e, false));
@@ -488,43 +612,47 @@ window.addEventListener('pointercancel', e => {
 });
 
 /** Reihenfolge aus der Übersicht übernehmen und speichern (ohne „zuletzt geändert“ zu verändern). */
-async function saveListOrder() {
-  const ids = [...document.querySelectorAll('#reports .note-wrap')].map(li => li.dataset.id);
+async function saveListOrder(coll = REPS) {
+  const entries = [...document.querySelectorAll(coll.listSel + ' .note-wrap')]
+    .map(li => coll.map.get(li.dataset.id)).filter(Boolean);
+  // Die bisherigen Positionen der sichtbaren Einträge in neuer Reihenfolge vergeben –
+  // so bleiben ausgeblendete Einträge (z. B. andere Kategorie) an ihrem Platz.
+  const slots = entries.map(r => r.order).filter(Number.isFinite).sort((a, b) => a - b);
+  if (slots.length !== entries.length) entries.forEach((r, i) => { slots[i] = i; });
   const changed = [];
-  ids.forEach((id, i) => {
-    const r = reports.get(id);
-    if (r && r.order !== i) { r.order = i; changed.push(r); }
+  entries.forEach((r, i) => {
+    if (r.order !== slots[i]) { r.order = slots[i]; changed.push(r); }
   });
   if (changed.length) {
-    try { await dbPutReports(changed); } catch (err) { toast(t('orderNotSaved', { e: err.message })); }
+    try { await dbPut(coll.store, changed); } catch (err) { toast(t('orderNotSaved', { e: err.message })); }
   }
 }
 
 /** Löscht einen gespeicherten Bericht samt Anhängen und bietet „Rückgängig“ an. */
-async function removeReport(id) {
-  const removed = reports.get(id);
+async function removeReport(id, coll = REPS) {
+  const removed = coll.map.get(id);
   if (!removed) return;
   const removedFiles = [];
   for (const a of allAttachments(removed)) {
     const rec = await dbGetFile(a.id);
     if (rec) removedFiles.push(rec);
   }
-  await dbDeleteReport(removed.id, allAttachments(removed).map(a => a.id));
-  reports.delete(removed.id);
+  await dbDeleteEntry(coll.store, removed.id, allAttachments(removed).map(a => a.id));
+  coll.map.delete(removed.id);
   allAttachments(removed).forEach(a => forgetUrl(a.id));
-  toast(t('reportDeleted'), t('undo'), async () => {
+  toast(coll === NOTES ? t('noteDeleted') : t('reportDeleted'), t('undo'), async () => {
     await dbPutFiles(removedFiles);
-    await dbPutReports([removed]);
-    reports.set(removed.id, removed);
+    await dbPut(coll.store, [removed]);
+    coll.map.set(removed.id, removed);
     renderList();
   });
 }
-$('#reports').addEventListener('keydown', e => {
+['#reports', '#qnotes'].forEach(sel => $(sel).addEventListener('keydown', e => {
   const li = e.target.closest('.note');
-  if (li && e.key === 'Enter') openReport(li.dataset.id);
-});
+  if (li && e.key === 'Enter') { if (sel === '#qnotes') openNote(li.dataset.id); else openReport(li.dataset.id); }
+}));
 $('#search').addEventListener('input', renderList);
-$('#add-btn').addEventListener('click', () => openReport(null));
+$('#add-btn').addEventListener('click', () => (activeTab === 'notes' ? openNote(null) : openReport(null)));
 
 /* ======================================================================
    Bericht bearbeiten
@@ -537,19 +665,31 @@ let saving = Promise.resolve();
 function openReport(id) {
   location.hash = id ? '#/b/' + encodeURIComponent(id) : '#/neu';
 }
+function openNote(id) {
+  location.hash = id ? '#/n/' + encodeURIComponent(id) : '#/neu-n';
+}
 
-function showEditor(id) {
-  const existing = id && reports.get(id);
+const editHeading = () => (current.kind === 'note'
+  ? (isStored(current) ? t('note') : t('newNote'))
+  : (isStored(current) ? t('report') : t('newReport')));
+
+function showEditor(id, kind = 'report') {
+  const coll = kind === 'note' ? NOTES : REPS;
+  const existing = id && coll.map.get(id);
   current = existing
     ? clone(existing)
-    : normalize({ id: newId(), date: isoDate(Date.now()), items: [newItem()] });
+    : kind === 'note'
+      ? normalize({ kind: 'note', id: newId(), category: newNoteCategory(), items: [newItem()] })
+      : normalize({ id: newId(), date: isoDate(Date.now()), items: [newItem()] });
+  $('#edit-view').classList.toggle('note-mode', kind === 'note');
+  if (kind === 'note') fillCategorySelect();
 
   $('#r-title').value = current.title;
   $('#r-date').value = current.date;
   $('#r-place').value = current.place;
   $('#r-people').value = current.people;
   $('#r-notes').value = current.notes;
-  $('#edit-heading').textContent = existing ? t('report') : t('newReport');
+  $('#edit-heading').textContent = editHeading();
   updateStamp();
   renderItems();
   renderAttachments(REPORT);
@@ -560,11 +700,11 @@ function showEditor(id) {
   window.scrollTo(0, 0);
   autogrow($('#r-notes'));
   autogrow($('#r-people'));
-  if (!existing) $('#r-title').focus();
+  if (!existing) (kind === 'note' ? document.querySelector('#items .item-title') : $('#r-title')).focus();
 }
 
 function updateStamp() {
-  $('#r-updated').textContent = reports.has(current.id) ? t('lastChanged', { d: formatStamp(current.updated) }) : '';
+  $('#r-updated').textContent = isStored(current) ? t('lastChanged', { d: formatStamp(current.updated) }) : '';
 }
 
 /** Besitzer von Anhängen: ein Unterpunkt (id) oder die Notizen des Berichts (REPORT) */
@@ -578,7 +718,7 @@ function renderItems() {
       <div class="item-head">
         <button type="button" class="fold-btn" aria-label="${escapeHtml(t('foldItem', { n: idx + 1 }))}">▾</button>
         <span class="num">${idx + 1}</span>
-        <input class="item-title" placeholder="${escapeHtml(t('subitemN', { n: idx + 1 }))}" autocomplete="off" enterkeyhint="next">
+        <input class="item-title" placeholder="${escapeHtml(current.kind === 'note' ? t('noteTitlePh') : t('subitemN', { n: idx + 1 }))}" autocomplete="off" enterkeyhint="next">
         <button type="button" class="item-menu-btn" aria-label="${escapeHtml(t('itemActions', { n: idx + 1 }))}">⋮</button>
       </div>
       <div class="item-summary"></div>
@@ -666,7 +806,7 @@ function updateSummary(itemId) {
 function applyFold(itemId) {
   const el = itemEl(itemId);
   if (!el) return;
-  const isCollapsed = collapsed.has(itemId);
+  const isCollapsed = current.kind !== 'note' && collapsed.has(itemId);
   el.classList.toggle('collapsed', isCollapsed);
   el.querySelector('.fold-btn').setAttribute('aria-expanded', String(!isCollapsed));
   if (!isCollapsed) autogrow(el.querySelector('.item-text'));
@@ -767,17 +907,18 @@ let dirty = false;
 
 async function doSave(force) {
   if (!current) return;
-  const stored = reports.has(current.id);
+  const stored = isStored(current);
   if (!stored && isEmptyReport(current)) return; // leeren neuen Bericht nicht speichern
   if (!force && !dirty && stored) return;
   dirty = false;
-  if (!stored && !Number.isFinite(current.order)) current.order = topOrder(); // neuer Bericht oben
+  if (!stored && !Number.isFinite(current.order)) current.order = topOrder(collOf(current)); // neu → oben
   await saveReport(current);
-  current.updated = reports.get(current.id).updated;
-  $('#edit-heading').textContent = t('report');
+  current.updated = collOf(current).map.get(current.id).updated;
+  $('#edit-heading').textContent = editHeading();
   updateStamp();
   // Neuer Bericht hat jetzt eine feste Adresse (ohne zusätzlichen Verlaufseintrag)
   if (location.hash === '#/neu') history.replaceState(history.state, '', '#/b/' + encodeURIComponent(current.id));
+  if (location.hash === '#/neu-n') history.replaceState(history.state, '', '#/n/' + encodeURIComponent(current.id));
 }
 
 function scheduleSave() {
@@ -1130,7 +1271,9 @@ async function startRecording(itemId) {
   recorder.start(1000);
   recStart = Date.now();
   const idx = current.items.findIndex(i => i.id === itemId);
-  $('#rec-label').textContent = t('recFor', { x: itemId === REPORT ? t('notes') : itemLabel(current.items[idx], idx) });
+  $('#rec-label').textContent = t('recFor', {
+    x: itemId === REPORT ? t('notes') : current.kind === 'note' ? (current.items[0].title.trim() || t('note')) : itemLabel(current.items[idx], idx),
+  });
   $('#rec-time').textContent = '0:00';
   $('#recording').hidden = false;
   if (itemId !== REPORT) setFold(itemId, false);
@@ -1202,10 +1345,18 @@ async function mediaHtml(attachments, forPrint) {
 }
 
 async function buildReportHtml(r, { forPrint = false } = {}) {
+  if (r.kind === 'note') r = { ...r, title: noteTitle(r) };
   const parts = [];
   const headMedia = await mediaHtml(r.attachments, forPrint);
   for (const [idx, item] of r.items.entries()) {
     const title = item.title.trim() || t('subitemN', { n: idx + 1 });
+    if (r.kind === 'note') { // Notiz: Titel steht schon oben
+      parts.push(`<section class="item">
+      ${item.text.trim() ? `<div class="text">${escapeHtml(item.text.trim())}</div>` : ''}
+      ${await mediaHtml(item.attachments, forPrint)}
+    </section>`);
+      continue;
+    }
     parts.push(`<section class="item">
       <h2><span class="num">${idx + 1}</span> ${escapeHtml(title)}</h2>
       ${item.text.trim() ? `<div class="text">${escapeHtml(item.text.trim())}</div>` : ''}
@@ -1252,7 +1403,7 @@ async function buildReportHtml(r, { forPrint = false } = {}) {
 <main>
   <header>
     <h1>${escapeHtml(title)}</h1>
-    <div class="date">${formatLongDay(r.date)}${r.place.trim() ? ` · 📍 ${escapeHtml(r.place.trim())}` : ''}</div>
+    <div class="date">${formatLongDay(r.date)}${r.place.trim() ? ` · 📍 ${escapeHtml(r.place.trim())}` : ''}${r.kind === 'note' ? ` · ${escapeHtml(catOf(r).name)}` : ''}</div>
   </header>
   ${r.people.trim() ? `<div class="people"><strong>${t('exportPeople')}</strong> ${escapeHtml(r.people.trim().replace(/\s*\n+\s*/g, ', '))}</div>` : ''}
   ${r.notes.trim() ? `<div class="notes">${escapeHtml(r.notes.trim())}</div>` : ''}
@@ -1293,7 +1444,8 @@ async function shareReport() {
   if (isEmptyReport(current)) return toast(t('reportEmpty'));
   toast(t('reportBuilding'));
   const file = await reportFile(current);
-  await shareFiles([file], displayTitle(current), t('shareText', { t: displayTitle(current), d: formatDay(current.date) }));
+  const label = current.kind === 'note' ? noteTitle(current) : displayTitle(current);
+  await shareFiles([file], label, t(current.kind === 'note' ? 'shareNoteText' : 'shareText', { t: label, d: formatDay(current.date) }));
 }
 
 $('#share-btn').addEventListener('click', shareReport);
@@ -1312,7 +1464,7 @@ $('#menu-btn').addEventListener('click', async e => {
   e.stopPropagation();
   const last = localStorage.getItem('lastBackup');
   const info = t('lastBackup', { d: last ? formatStamp(Number(last)) : t('never') }) + '\n' +
-    t('reportsCount', { n: reports.size }) + '\n' + t('appVersion', { v: APP_VERSION });
+    t('reportsCount', { n: reports.size }) + ' · ' + t('notesCount', { n: qnotes.size }) + '\n' + t('appVersion', { v: APP_VERSION });
   toggleMenu($('#main-menu'));
   $('#backup-info').textContent = info;
   if (navigator.storage && navigator.storage.estimate) {
@@ -1348,6 +1500,11 @@ const actions = {
   },
 
   'onedrive-setup'() { openOneDriveSetup(); },
+
+  categories() {
+    renderCategoryDialog();
+    $('#cat-dialog').showModal();
+  },
 
   language() {
     const dlg = $('#lang-dialog');
@@ -1386,15 +1543,16 @@ const actions = {
   },
 
   async 'delete-report'() {
-    if (!confirm(t('deleteReportQ'))) return;
+    if (!confirm(current.kind === 'note' ? t('deleteNoteQ') : t('deleteReportQ'))) return;
     if (recorder) await stopRecording(false);
     clearTimeout(saveTimer);
     await saving;
     const id = current.id;
-    const stored = reports.has(id);
+    const coll = collOf(current);
+    const stored = isStored(current);
     if (!stored && allAttachments(current).length) await dbDeleteFiles(allAttachments(current).map(a => a.id));
     current = null;
-    if (stored) await removeReport(id);
+    if (stored) await removeReport(id, coll);
     await closeEditor();
   },
 
@@ -1418,15 +1576,21 @@ async function buildBackup() {
     }
     return res;
   };
-  for (const r of list) {
+  const pack = async r => {
     const items = [];
     for (const item of r.items) items.push({ ...item, attachments: await withData(item.attachments) });
-    out.push({ ...r, attachments: await withData(r.attachments), items });
-  }
-  const data = { app: 'berichte', version: 3, exported: new Date().toISOString(), reports: out };
+    return { ...r, attachments: await withData(r.attachments), items };
+  };
+  for (const r of list) out.push(await pack(r));
+  const notesOut = [];
+  for (const n of [...qnotes.values()].sort(byOrder)) notesOut.push(await pack(n));
+  const data = {
+    app: 'berichte', version: 4, exported: new Date().toISOString(),
+    reports: out, quickNotes: notesOut, categories: getCategories(),
+  };
   const now = new Date();
   const stamp = `${isoDate(now)}_${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
-  return { json: JSON.stringify(data), base: `${t('fileBackup')}-${stamp}`, count: list.length, missing };
+  return { json: JSON.stringify(data), base: `${t('fileBackup')}-${stamp}`, count: list.length + notesOut.length, missing };
 }
 
 function backupDone(count, missing, where) {
@@ -1708,6 +1872,111 @@ $('#od-dialog').addEventListener('click', e => {
   }
 });
 
+/* ---------- Kategorien der Notizen (Einstellungen) ---------- */
+
+const DEFAULT_CATS = ['catGeneral', 'catGifts', 'catHoliday', 'catLeisure', 'catShopping'];
+
+function getCategories() {
+  let cats = null;
+  try { cats = JSON.parse(localStorage.getItem('categories') || 'null'); } catch { /* egal */ }
+  if (!Array.isArray(cats) || !cats.length) {
+    cats = DEFAULT_CATS.map((k, i) => ({ id: 'c' + (i + 1), name: t(k) }));
+    saveCategories(cats);
+  }
+  return cats;
+}
+function saveCategories(cats) {
+  try { localStorage.setItem('categories', JSON.stringify(cats)); } catch { /* egal */ }
+}
+/** Kategorie einer Notiz (unbekannte → erste Kategorie) */
+function catOf(n) {
+  const cats = getCategories();
+  return cats.find(c => c.id === n.category) || cats[0];
+}
+/** Neue Notizen: aktuell gefilterte Kategorie, sonst die erste */
+function newNoteCategory() {
+  const cats = getCategories();
+  return (cats.find(c => c.id === catFilter) || cats[0]).id;
+}
+/** Kategorien aus einer Sicherung übernehmen (neue anhängen, vorhandene behalten) */
+function mergeCategories(list) {
+  const cats = getCategories();
+  for (const c of list) {
+    if (!c || !c.id || !c.name) continue;
+    if (!cats.some(x => x.id === String(c.id))) cats.push({ id: String(c.id), name: String(c.name) });
+  }
+  saveCategories(cats);
+}
+
+function fillCategorySelect() {
+  const sel = $('#n-cat');
+  sel.innerHTML = getCategories().map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+  sel.value = catOf(current).id;
+}
+
+$('#n-cat').addEventListener('change', e => {
+  if (!current || current.kind !== 'note') return;
+  current.category = e.target.value;
+  scheduleSave();
+});
+
+function renderCategoryDialog() {
+  const cats = getCategories();
+  $('#cat-list').innerHTML = cats.map((c, i) => `
+    <div class="cat-row" data-id="${escapeHtml(c.id)}">
+      <input type="text" value="${escapeHtml(c.name)}" aria-label="${escapeHtml(t('category'))}" maxlength="40">
+      <button type="button" data-catact="up" aria-label="${escapeHtml(t('imUp'))}" ${i === 0 ? 'disabled' : ''}>↑</button>
+      <button type="button" data-catact="down" aria-label="${escapeHtml(t('imDown'))}" ${i === cats.length - 1 ? 'disabled' : ''}>↓</button>
+      <button type="button" data-catact="del" aria-label="${escapeHtml(t('delete'))}">🗑</button>
+    </div>`).join('');
+}
+
+$('#cat-list').addEventListener('input', e => {
+  const row = e.target.closest('.cat-row');
+  if (!row || e.target.tagName !== 'INPUT') return;
+  const cats = getCategories();
+  const c = cats.find(x => x.id === row.dataset.id);
+  if (c && e.target.value.trim()) { c.name = e.target.value.trim(); saveCategories(cats); }
+});
+
+$('#cat-dialog').addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.cat === 'close') { $('#cat-dialog').close(); renderList(); return; }
+  if (b.dataset.cat === 'add') {
+    const cats = getCategories();
+    cats.push({ id: 'c' + Date.now().toString(36), name: t('catNewName') });
+    saveCategories(cats);
+    renderCategoryDialog();
+    const inputs = $('#cat-list').querySelectorAll('input');
+    const last = inputs[inputs.length - 1];
+    last.focus(); last.select();
+    return;
+  }
+  const row = b.closest('.cat-row');
+  if (!row) return;
+  const cats = getCategories();
+  const i = cats.findIndex(c => c.id === row.dataset.id);
+  if (i < 0) return;
+  if (b.dataset.catact === 'up' && i > 0) [cats[i - 1], cats[i]] = [cats[i], cats[i - 1]];
+  if (b.dataset.catact === 'down' && i < cats.length - 1) [cats[i + 1], cats[i]] = [cats[i], cats[i + 1]];
+  if (b.dataset.catact === 'del') {
+    if (cats.length === 1) { toast(t('catKeepOne')); return; }
+    const target = cats[i === 0 ? 1 : 0];
+    const affected = [...qnotes.values()].filter(n => catOf(n).id === cats[i].id);
+    if (!confirm(t('catDeleteQ', { c: cats[i].name, n: affected.length, t: target.name }))) return;
+    cats.splice(i, 1);
+    saveCategories(cats);
+    if (affected.length) {
+      affected.forEach(n => { n.category = target.id; });
+      try { await dbPut('qnotes', affected); } catch (err) { toast(t('saveFailed', { e: err.message })); }
+    }
+    if (catFilter === row.dataset.id) catFilter = '';
+  }
+  saveCategories(cats);
+  renderCategoryDialog();
+});
+
 /* ---------- Sprache wechseln ---------- */
 
 $('#lang-dialog').addEventListener('click', e => {
@@ -1728,7 +1997,8 @@ function setLanguage(code) {
 function applyLanguage() {
   applyStaticTexts();
   if (current) {
-    $('#edit-heading').textContent = reports.has(current.id) ? t('report') : t('newReport');
+    $('#edit-heading').textContent = editHeading();
+    if (current.kind === 'note') fillCategorySelect();
     updateStamp();
     renderItems();
     renderAttachments(REPORT);
@@ -1777,29 +2047,37 @@ $('#import-file').addEventListener('change', async e => {
     try { text = await file.text(); } catch { skipped++; continue; }
 
     // Sicherung am Inhalt erkennen (Dateiendung kann beim Herunterladen verloren gehen)
-    let list = null;
+    let sets = null; // [{ list, coll }]
     if (/^\s*[[{]/.test(text)) {
       try {
         const data = JSON.parse(text);
-        list = Array.isArray(data) ? data : data && (data.reports || data.notes);
+        if (Array.isArray(data)) sets = [{ list: data, coll: REPS }];
+        else if (data && typeof data === 'object') {
+          sets = [];
+          const reps = data.reports || data.notes; // „notes“ = ältere Notizen-Sicherungen → Berichte
+          if (Array.isArray(reps)) sets.push({ list: reps, coll: REPS });
+          if (Array.isArray(data.quickNotes)) sets.push({ list: data.quickNotes, coll: NOTES });
+          if (Array.isArray(data.categories)) mergeCategories(data.categories);
+          if (!sets.length) sets = null;
+        }
       } catch { /* doch keine Sicherung */ }
     }
-    if (/\.json$/i.test(file.name) && !Array.isArray(list)) {
+    if (/\.json$/i.test(file.name) && !sets) {
       toast(t('invalidBackup', { f: file.name }));
       return;
     }
 
-    if (Array.isArray(list)) {
-      if (list.length) toast(t('importing'));
-      for (const raw of list) {
+    if (sets) {
+      if (sets.some(x => x.list.length)) toast(t('importing'));
+      for (const { list, coll } of sets) for (const raw of list) {
         if (!raw || typeof raw !== 'object') { skipped++; continue; }
-        const existing = raw.id && reports.get(String(raw.id));
+        const existing = raw.id && coll.map.get(String(raw.id));
         if (existing && existing.updated >= (Number(raw.updated) || 0)) { skipped++; continue; }
         const fileRecs = [];
-        const r = await importEntry(raw, fileRecs);
+        const r = await importEntry(coll === NOTES ? { ...raw, kind: 'note' } : { ...raw, kind: undefined }, fileRecs);
         try {
           if (fileRecs.length) await dbPutFiles(fileRecs);
-          await dbPutReports([r]);
+          await dbPut(coll.store, [r]);
         } catch (err) {
           toast(t('importAborted', { e: err.message }));
           renderList();
@@ -1815,8 +2093,18 @@ $('#import-file').addEventListener('change', async e => {
         } else {
           added++;
         }
-        reports.set(r.id, r);
+        coll.map.set(r.id, r);
       }
+    } else if (activeTab === 'notes') {
+      // Textdatei → neue Notiz, Dateiname als Titel
+      const now = Date.now();
+      const n = normalize({
+        kind: 'note', id: newId(), category: newNoteCategory(), created: now, updated: now,
+        items: [{ title: file.name.replace(/\.txt$/i, ''), text: text.trimEnd() }],
+      });
+      await dbPut('qnotes', [n]);
+      qnotes.set(n.id, n);
+      added++;
     } else {
       // Textdatei → neuer Bericht, Dateiname als Titel
       const now = Date.now();
@@ -1831,7 +2119,8 @@ $('#import-file').addEventListener('change', async e => {
   }
 
   requestPersistence();
-  await ensureOrder();
+  await ensureOrder(REPS);
+  await ensureOrder(NOTES);
   renderList();
   const parts = [];
   if (added) parts.push(t('importNew', { n: added }));
@@ -1848,13 +2137,16 @@ async function route() {
   document.querySelectorAll('.menu').forEach(m => { m.hidden = true; });
   hideViewer();
   const hash = location.hash;
-  const match = hash.match(/^#\/b\/(.+)$/);
+  const match = hash.match(/^#\/(b|n)\/(.+)$/);
 
-  if (hash === '#/neu' || match) {
-    const id = match ? decodeURIComponent(match[1]) : null;
+  if (hash === '#/neu' || hash === '#/neu-n' || match) {
+    const kind = (match ? match[1] === 'n' : hash === '#/neu-n') ? 'note' : 'report';
+    const id = match ? decodeURIComponent(match[2]) : null;
     if (current && current.id === id) return; // schon offen (z. B. nach replaceState)
-    if (id && !reports.has(id)) { location.hash = ''; return; }
-    showEditor(id);
+    if (id && !(kind === 'note' ? qnotes : reports).has(id)) { location.hash = ''; return; }
+    if (kind === 'note' && activeTab !== 'notes') { activeTab = 'notes'; try { localStorage.setItem('tab', 'notes'); } catch { /* egal */ } }
+    if (kind === 'report' && activeTab !== 'reports') { activeTab = 'reports'; try { localStorage.setItem('tab', 'reports'); } catch { /* egal */ } }
+    showEditor(id, kind);
   } else {
     if (recorder) await stopRecording(true);
     if (current) await flushSave();
@@ -1881,7 +2173,9 @@ applyStaticTexts();
 (async function init() {
   try {
     for (const r of await dbAllReports()) reports.set(r.id, normalize(r));
-    await ensureOrder();
+    for (const n of await dbAllNotes()) qnotes.set(n.id, normalize({ ...n, kind: 'note' }));
+    await ensureOrder(REPS);
+    await ensureOrder(NOTES);
   } catch (err) {
     toast(t('storageUnavailable', { e: err.message }));
   }

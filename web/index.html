@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>Berichte</title>
+  <title>MyNotes</title>
   <meta name="description" content="Berichte mit Unterpunkten, Fotos und Sprachnotizen – offline, alles bleibt auf dem Gerät.">
   <meta name="theme-color" content="#3949ab">
   <link rel="manifest" href="manifest.webmanifest">
@@ -14,14 +14,20 @@
 <body>
   <!-- Liste der Berichte -->
   <section id="list-view" class="view">
-    <header class="bar">
-      <h1 data-i18n="appTitle">Berichte</h1>
+    <header class="bar has-tabs">
+      <h1 data-i18n="appTitle">MyNotes</h1>
       <button id="menu-btn" class="icon-btn" data-i18n-aria="menu" aria-label="Menü" aria-haspopup="true">⋮</button>
+      <nav class="tabs" role="tablist">
+        <button id="tab-reports" class="tab" type="button" role="tab" data-tab="reports" data-i18n="tabReports">Berichte</button>
+        <button id="tab-notes" class="tab" type="button" role="tab" data-tab="notes" data-i18n="tabNotes">Notizen</button>
+      </nav>
     </header>
     <div class="search-wrap">
       <input id="search" type="search" data-i18n-ph="searchPh" placeholder="Berichte durchsuchen" autocomplete="off">
     </div>
+    <div id="cat-chips" class="chips" hidden></div>
     <ul id="reports" class="notes"></ul>
+    <ul id="qnotes" class="notes" hidden></ul>
     <p id="list-hint" class="list-hint" hidden></p>
     <p id="empty" class="empty" hidden></p>
     <button id="add-btn" class="fab" data-i18n-aria="newReport" aria-label="Neuer Bericht">+</button>
@@ -36,6 +42,12 @@
       <button id="report-menu-btn" class="icon-btn" data-i18n-aria="moreActions" aria-label="Weitere Aktionen" aria-haspopup="true">⋮</button>
     </header>
     <div class="editor">
+      <div id="note-head" class="note-head">
+        <label class="date-row">
+          <span data-i18n="category">Kategorie</span>
+          <select id="n-cat"></select>
+        </label>
+      </div>
       <div id="report-head" class="report-head" data-id="__report">
         <div class="head-row">
           <button id="head-fold" type="button" class="fold-btn" data-i18n-aria="foldHead" aria-label="Titelbereich ein-/ausklappen" aria-expanded="true">▾</button>
@@ -101,6 +113,7 @@
     <button data-action="export-all" role="menuitem" data-i18n="mExportAll">Sicherung exportieren (alle Berichte)</button>
     <button data-action="import" role="menuitem" data-i18n="mImport">Sicherung importieren</button>
     <button data-action="onedrive-setup" role="menuitem" data-i18n="mOneDrive">OneDrive einrichten …</button>
+    <button data-action="categories" role="menuitem" data-i18n="mCategories">🏷 Kategorien der Notizen …</button>
     <button data-action="language" role="menuitem" data-i18n="mLanguage">🌐 Sprache: Deutsch</button>
     <p id="backup-info" class="menu-info"></p>
   </div>
@@ -150,6 +163,14 @@
     <button type="button" data-od="save" data-i18n="save">Speichern</button>
     <button type="button" data-od="logout" data-i18n="odLogout">Von OneDrive abmelden</button>
     <button type="button" data-od="cancel" class="cancel" data-i18n="close">Schließen</button>
+  </dialog>
+
+  <!-- Kategorien -->
+  <dialog id="cat-dialog" class="save-dialog cat-dialog">
+    <h3 data-i18n="catTitle">Kategorien der Notizen</h3>
+    <div id="cat-list"></div>
+    <button type="button" data-cat="add" data-i18n="catAdd">+ Kategorie hinzufügen</button>
+    <button type="button" data-cat="close" class="cancel" data-i18n="close">Schließen</button>
   </dialog>
 
   <!-- Sprache -->

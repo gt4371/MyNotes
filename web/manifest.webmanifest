@@ -1,6 +1,6 @@
 {
-  "name": "Berichte",
-  "short_name": "Berichte",
+  "name": "MyNotes",
+  "short_name": "MyNotes",
   "description": "Berichte mit Unterpunkten, Fotos und Sprachnotizen – offline, alles bleibt auf dem Gerät.",
   "lang": "de",
   "start_url": "./",

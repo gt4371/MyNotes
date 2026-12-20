@@ -1,6 +1,6 @@
 # MyNotes
 
-Zwei Apps:
+Zwei Apps (die Web-App enthält Berichte **und** Notizen):
 
 | | Web-App „Berichte“ (`web/`) | Android-App „Notizen“ (`app/`) |
 |---|---|---|
@@ -40,6 +40,20 @@ Hinweise fürs iPhone:
 **Sprache:** Menü ⋮ → **🌐 Sprache** – Deutsch, Italiano, English, Français. Beim ersten Start wird die Sprache
 des Handys verwendet (sonst Deutsch). Eigene Texte der Berichte werden nicht übersetzt; exportierte Berichte
 erhalten Überschriften und Datumsformat in der gewählten Sprache.
+
+**Startseite:** oben zwei Reiter – **Berichte** und **Notizen**. Die App merkt sich den zuletzt geöffneten Reiter.
+
+**Notizen**
+- einzelne Notizen mit Titel, Text, **📷 Fotos** (mit Kommentar), **🖼 Galerie** und **🎤 Sprachnotizen** –
+  wie ein Unterpunkt eines Berichts
+- jede Notiz gehört zu einer **Kategorie** (Auswahl oben in der Notiz); in der Übersicht filtern die Knöpfe
+  „Alle · Allgemein · Geschenke · Urlaub · Freizeit · Einkaufen“ mit Anzahl; eine neue Notiz bekommt die gerade
+  gewählte Kategorie
+- Kategorien verwalten: Menü ⋮ → **🏷 Kategorien der Notizen** – umbenennen, hinzufügen, Reihenfolge ↑↓, löschen
+  (Notizen der gelöschten Kategorie wandern in die erste Kategorie)
+- Verschieben (gedrückt halten + ziehen) und Löschen (zur Seite wischen) wie bei den Berichten;
+  Teilen/Export/Drucken über ⇪ bzw. ⋮ in der Notiz
+- Notizen und Kategorien sind in der Sicherung (Datei und OneDrive) enthalten
 
 **Aufbau eines Berichts**
 - **Titel**, **Datum** (vorbelegt mit heute), **Ort**, **Teilnehmer** und **Notizen** zum ganzen Bericht;
